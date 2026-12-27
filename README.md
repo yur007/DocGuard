@@ -5,6 +5,7 @@
 > *Local-first Windows document deduplication, version cold-archiving, offline Chinese semantic search & reranking, and Obsidian asset sync — with a strict zero-deletion safety line.*
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6)](#系统要求与平台说明)
+[![Release](https://img.shields.io/github/v/release/yur007/DocGuard?label=Portable%20ZIP&color=0969da)](https://github.com/yur007/DocGuard/releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)](#快速开始)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Offline](https://img.shields.io/badge/Privacy-100%25%20Local%20Offline-2ea44f)](#核心安全红线)
@@ -99,15 +100,16 @@
    - 点击右上角「**保存并立即体检**」，即可查看归档与去重建议。
    - 切到「**语义检索**」页，点击「**增量更新索引**」即可为你的核心文档建立本地离线索引。
 
-### 方式二：团队免安装绿色便携版
+### 方式二：免安装绿色便携版（推荐普通用户直接下载）
 
-如果你需要分享给没有 Python 环境的同事，项目内置了打包脚本 [`build_portable_release.py`](build_portable_release.py)：
+- **直接下载开箱即用**：前往 [**GitHub Releases 最新版本页面**](https://github.com/yur007/DocGuard/releases/latest) 下载 `DocGuard_v1.0.0_Windows_Portable.zip`（已内置精简 Python 运行时与离线 `bge-small-zh-v1.5` 中文语义模型），解压到非 C 盘目录后双击 `1_启动_DocGuard桌面版.bat` 即可零配置离线运行。
+- **自行重新打包分享给团队**：项目内置了打包脚本 [`build_portable_release.py`](build_portable_release.py)，开发者也可本地自打包：
 
 ```bash
 python build_portable_release.py
 ```
 
-脚本会自动组装精简便携 Python 运行时、核心依赖、解引用后的 `bge-small-zh-v1.5` 离线模型以及脱敏默认配置，输出至 `release/DocGuard_Team_Portable/` 与单文件压缩包 `release/DocGuard_团队绿色版_v1.0.zip`，解压后双击即可零配置离线运行。
+脚本会自动组装精简便携 Python 运行时、核心依赖、解引用后的 `bge-small-zh-v1.5` 离线模型以及脱敏默认配置，输出至 `release/DocGuard_Team_Portable/` 与单文件压缩包。
 
 ---
 
