@@ -9,7 +9,9 @@ DocSearch 整合引擎模块（供 DocGuard 可视化控制台直接调用）
   4. 内置线程安全的后台异步增量建库与断点续建管理器，前端可实时查看进度并随时安全暂停。
 """
 
+import ctypes
 import datetime
+import gc
 import json
 import os
 import re
@@ -565,6 +567,9 @@ class IntegratedSearchManager:
         self._vectors_loaded = False
         self._query_cache = {}
         self._opt_threads = min(8, max(4, (os.cpu_count() or 8) // 2))
+        self._last_rerank_ts = 0.0
+        self._rerank_idle_ttl = 600  # 10 min idle -> auto-unload ~800MB reranker model
+        threading.Thread(target=self._idle_reaper_loop, daemon=True).start()
 
         # Background indexing state
         self._task_lock = threading.Lock()
@@ -600,6 +605,42 @@ class IntegratedSearchManager:
             )
         return self.embedder
 
+    @staticmethod
+    def _trim_working_set():
+        """Ask Windows to trim idle working-set pages after releasing large arrays/models."""
+        if os.name == "nt":
+            try:
+                from ctypes import wintypes
+                k32 = ctypes.windll.kernel32
+                k32.GetCurrentProcess.restype = wintypes.HANDLE
+                k32.SetProcessWorkingSetSize.argtypes = [wintypes.HANDLE, ctypes.c_size_t, ctypes.c_size_t]
+                k32.SetProcessWorkingSetSize.restype = wintypes.BOOL
+                h = k32.GetCurrentProcess()
+                k32.SetProcessWorkingSetSize(h, ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+            except Exception:
+                pass
+
+    def _idle_reaper_loop(self):
+        while True:
+            time.sleep(60)
+            try:
+                if (
+                    self.reranker is not None
+                    and self._last_rerank_ts > 0
+                    and (time.time() - self._last_rerank_ts) >= self._rerank_idle_ttl
+                ):
+                    with self.lock:
+                        if (
+                            self.reranker is not None
+                            and (time.time() - self._last_rerank_ts) >= self._rerank_idle_ttl
+                        ):
+                            self.reranker = None
+                            gc.collect()
+                            self._trim_working_set()
+                            print("[DocSearch] AI 深度精排模型空闲超时，已自动释放常驻内存。")
+            except Exception:
+                pass
+
     def _get_reranker(self, cfg: dict):
         if not HAS_RERANKER:
             return None
@@ -610,20 +651,27 @@ class IntegratedSearchManager:
             self.reranker = TextCrossEncoder(
                 model_name=model_name, cache_dir=str(MODELS_DIR), threads=self._opt_threads
             )
+        self._last_rerank_ts = time.time()
         return self.reranker
 
     def warmup_background(self):
-        """Quietly pre-load vector matrix in background right after server start to eliminate cold-start delay."""
+        """Quietly pre-load compact float16 vector matrix & lightweight embedder (keep heavy reranker on-demand)."""
         def _worker():
             try:
-                cfg = load_search_config()
                 self.reload_vectors(load_model=True)
-                # Pre-load reranker only if already downloaded locally (never trigger download on startup)
-                if HAS_RERANKER and any(MODELS_DIR.glob("*bge-reranker*")):
-                    self._get_reranker(cfg)
             except Exception:
                 pass
         threading.Thread(target=_worker, daemon=True).start()
+
+    def _dot_matrix(self, q_vec):
+        """Chunked FP32 cosine similarity over compact float16 matrix (half RAM, zero precision loss)."""
+        n = self.matrix.shape[0]
+        sims = np.empty(n, dtype=np.float32)
+        chunk = 32768
+        for start in range(0, n, chunk):
+            end = min(n, start + chunk)
+            sims[start:end] = self.matrix[start:end].astype(np.float32) @ q_vec
+        return sims
 
     def reload_vectors(self, load_model: bool = False):
         cfg = load_search_config()
@@ -636,23 +684,39 @@ class IntegratedSearchManager:
             self._query_cache.clear()
             if not HAS_NUMPY:
                 return
-            rows = self.conn.execute(
-                "SELECT id, doc_id, embedding FROM chunks WHERE embedding IS NOT NULL"
-            ).fetchall()
-            if not rows:
+            total = self.conn.execute(
+                "SELECT COUNT(*) FROM chunks WHERE embedding IS NOT NULL"
+            ).fetchone()[0]
+            if not total:
                 return
-            vecs = []
-            for cid, did, blob in rows:
+            cur = self.conn.execute(
+                "SELECT id, doc_id, embedding FROM chunks WHERE embedding IS NOT NULL"
+            )
+            mat = None
+            idx = 0
+            cids = [0] * total
+            dids = [0] * total
+            for cid, did, blob in cur:
                 v = np.frombuffer(blob, dtype=np.float16).astype(np.float32)
+                if mat is None:
+                    mat = np.empty((total, v.shape[0]), dtype=np.float16)
+                elif v.shape[0] != mat.shape[1]:
+                    continue
                 norm = np.linalg.norm(v)
                 if norm > 0:
                     v = v / norm
-                self.chunk_ids.append(cid)
-                self.chunk_doc_ids.append(did)
-                vecs.append(v)
-            self.matrix = np.vstack(vecs)
+                mat[idx] = v.astype(np.float16)
+                cids[idx] = cid
+                dids[idx] = did
+                idx += 1
+            if mat is not None and idx > 0:
+                self.matrix = mat[:idx]
+                self.chunk_ids = cids[:idx]
+                self.chunk_doc_ids = dids[:idx]
             if load_model and HAS_FASTEMBED:
                 self._get_embedder(cfg)
+            gc.collect()
+            self._trim_working_set()
 
     def get_status(self) -> dict:
         with self.lock:
@@ -736,7 +800,7 @@ class IntegratedSearchManager:
                 q_vec = q_vec / q_norm
             with self.lock:
                 if self.matrix is not None and len(self.chunk_ids) == self.matrix.shape[0]:
-                    sims = self.matrix @ q_vec
+                    sims = self._dot_matrix(q_vec)
                     cand_n = min(len(sims), max(120, top_k * 8))
                     top_idx = np.argpartition(-sims, cand_n - 1)[:cand_n]
                     top_idx = top_idx[np.argsort(-sims[top_idx])]
@@ -1046,6 +1110,7 @@ class IntegratedSearchManager:
                 reranker = self._get_reranker(cfg)
                 if reranker is not None:
                     rr_scores = list(reranker.rerank(q, [c["_rerank_text"] for c in candidates]))
+                    self._last_rerank_ts = time.time()
                     kept = []
                     for cand, raw_sc in zip(candidates, rr_scores):
                         prob = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, float(raw_sc)))))
@@ -1390,7 +1455,7 @@ class IntegratedSearchManager:
                     qv = qv / qn
                 with self.lock:
                     if self.matrix is not None and len(self.chunk_ids) == self.matrix.shape[0]:
-                        sims = self.matrix @ qv
+                        sims = self._dot_matrix(qv)
                         cand_n = min(len(sims), 45)
                         top_i = np.argpartition(-sims, cand_n - 1)[:cand_n]
                         top_i = top_i[np.argsort(-sims[top_i])]
