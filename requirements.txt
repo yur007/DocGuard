@@ -1,0 +1,11 @@
+# DocGuard core dependencies
+# Core document audit & web console use Python stdlib only;
+# install the packages below for PDF text extraction, offline Chinese semantic search, and AI reranking.
+
+numpy>=1.26.0
+pypdf>=4.0.0
+fastembed>=0.4.0
+
+# Optional: Google LangExtract for LLM-powered structured meeting-note extraction
+# Uncomment the line below if you want to enable Gemini / Ollama structured extraction:
+# langextract>=1.0.0

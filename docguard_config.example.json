@@ -1,0 +1,98 @@
+{
+  "enable_version_archive": true,
+  "enable_authority_dedup": true,
+  "keep_latest_docx_and_pdf_together": true,
+  "tiers": {
+    "T1_core": [],
+    "T2_sync": [],
+    "T3_cache": []
+  },
+  "quarantine_root": "D:\\_DocGuard_安全隔离待删区",
+  "archive_folder_name": "_历史版本归档",
+  "annotated_subfolder_name": "批注记录",
+  "obsidian": {
+    "enabled": true,
+    "vault_path": "",
+    "assets_subfolder": "03_Assets_Index",
+    "agent_subfolder": "04_AI_Agent_Memory",
+    "auto_sync_after_apply": false,
+    "include_excerpts": true,
+    "excerpt_max_chars": 220,
+    "auto_link_agents": true,
+    "schedule_interval_min": 0,
+    "max_files_per_card": 80
+  },
+  "langextract": {
+    "model_id": "gemini-2.5-flash",
+    "api_key": "",
+    "model_url": "",
+    "max_input_chars": 12000
+  },
+  "search_synonyms": [
+    "年终, 年度总结, 年中总结",
+    "纪要, 会议纪要, 决策纪要"
+  ],
+  "reranker_model": "BAAI/bge-reranker-v2-m3-int8",
+  "ai_agent_dirs": [],
+  "allowed_extensions": [
+    ".docx",
+    ".doc",
+    ".pdf",
+    ".pptx",
+    ".ppt",
+    ".xlsx",
+    ".xls"
+  ],
+  "excluded_paths": [],
+  "excluded_dir_names": [
+    ".git",
+    "node_modules",
+    "venv",
+    ".venv",
+    "__pycache__",
+    "backend",
+    "frontend",
+    "dist",
+    "build",
+    "_历史版本归档",
+    "_安全隔离待删区",
+    "_DocGuard_安全隔离待删区",
+    "$RECYCLE.BIN",
+    "System Volume Information"
+  ],
+  "final_keywords": [
+    "定稿",
+    "终稿",
+    "正式",
+    "报送",
+    "印发",
+    "审批稿",
+    "发布版",
+    "Final"
+  ],
+  "annotated_keywords": [
+    "标注修改",
+    "批注",
+    "意见",
+    "修订",
+    "审阅",
+    "红字"
+  ],
+  "draft_noise_tokens": [
+    "草案",
+    "草稿",
+    "初稿",
+    "讨论稿",
+    "征求意见稿",
+    "修改稿",
+    "修改",
+    "标注修改",
+    "批注",
+    "修订",
+    "审阅",
+    "备份",
+    "副本",
+    "copy",
+    "PPT"
+  ]
+}

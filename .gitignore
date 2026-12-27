@@ -1,0 +1,42 @@
+# Private local configuration (auto-created from docguard_config.example.json on first run)
+docguard_config.json
+DocSearch_v1.0/docsearch_config.json
+
+# Local search index databases & downloaded AI models
+DocSearch_v1.0/docsearch.db
+DocSearch_v1.0/docsearch.db-wal
+DocSearch_v1.0/docsearch.db-shm
+DocSearch_v1.0/models/
+*.db
+*.db-wal
+*.db-shm
+
+# Runtime state, scan plans, reports & operation logs
+plan_latest.json
+approved_plan.json
+体检报告_*.html
+logs/
+
+# Portable build outputs & archives
+release/
+dist/
+build/
+*.zip
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Environment variables & secrets
+.env
+.env.*
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

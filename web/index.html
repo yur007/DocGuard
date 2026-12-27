@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DocGuard 本地文档安全归档与去重控制台</title>
+  <link rel="icon" href="/docguard.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">DG</span>
+        <div class="brand-text">
+          <div class="brand-title">DocGuard</div>
+          <div class="brand-sub">零物理删除 · 本地安全归档与去重</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="功能视图切换">
+        <button class="nav-tab active" role="tab" aria-selected="true" data-tab="scan">扫描与筛选</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="search">语义检索</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="empty">空目录清理</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="config">目录与规则配置<span class="dirty-dot" id="configDirtyDot" hidden></span></button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="history">操作台账与还原</button>
+      </nav>
+
+      <div class="topbar-actions action-group">
+        <button class="btn" id="btnSyncObsidian" title="将 T1 核心区最新定稿清单无损同步到 Obsidian 资产卡">同步 Obsidian</button>
+        <button class="btn btn-primary" id="btnRunScan">立即只读体检</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Toast notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- TAB 1: SCAN & FILTER -->
+    <section id="tab-scan" class="tab-panel active">
+      <div id="missingRootsBanner" class="banner banner-warn" hidden>
+        <div class="banner-body" id="missingRootsText"></div>
+        <button class="btn-link" id="btnGoConfigFromBanner">前往修改目录</button>
+      </div>
+
+      <div class="summary-strip" id="summaryStrip">
+        <div class="stat-item">
+          <div class="stat-label">已扫描文档</div>
+          <div class="stat-value" id="statTotal">-</div>
+          <div class="stat-sub" id="statTierDetail">T1 - / T2 - / T3 -</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">版本冷归档建议</div>
+          <div class="stat-value accent" id="statVersion">-</div>
+          <div class="stat-sub">同目录旧稿移入归档子目录</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">跨目录权重去重</div>
+          <div class="stat-value accent" id="statDedup">-</div>
+          <div class="stat-sub">SHA-256 一致副本移入隔离区</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">当前已勾选待移动</div>
+          <div class="stat-value" id="statChecked">0</div>
+          <div class="stat-sub" id="statCheckedSize">预计整理 0 B</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">最近体检时间</div>
+          <div class="stat-value stat-time" id="statTime">尚未体检</div>
+          <div class="stat-sub" id="statProtections">T1 提醒 0 · T3 孤本 0</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="segmented" role="tablist" aria-label="体检结果分类">
+            <button class="seg-btn active" data-subview="items">待处理清单 (<span id="cntItems">0</span>)</button>
+            <button class="seg-btn" data-subview="warnings">T1 内部重复治理 (<span id="cntWarnings">0</span>)</button>
+            <button class="seg-btn" data-subview="orphans">T3 孤本保护 (<span id="cntOrphans">0</span>)</button>
+          </div>
+
+          <div class="action-group" id="itemsActionGroup">
+            <button class="btn btn-primary" id="btnOpenApplyModal" disabled>执行安全移动 (0)</button>
+          </div>
+        </div>
+
+        <!-- Subview: Actionable items -->
+        <div id="subview-items">
+          <div class="filter-bar">
+            <div class="filter-controls">
+              <input type="search" id="filterKeyword" class="input search-input" placeholder="搜索文件名、原路径、目标路径或判定依据...">
+              <select id="filterEngine" class="select" aria-label="按引擎筛选">
+                <option value="all">全部引擎</option>
+                <option value="version_archive">仅版本冷归档</option>
+                <option value="authority_dedup">仅跨目录权重去重</option>
+              </select>
+              <select id="filterExt" class="select" aria-label="按文件类型筛选">
+                <option value="all">全部文件类型</option>
+              </select>
+              <select id="filterChecked" class="select" aria-label="按勾选状态筛选">
+                <option value="all">全部勾选状态</option>
+                <option value="checked">仅看已勾选</option>
+                <option value="unchecked">仅看未勾选</option>
+              </select>
+              <select id="filterSort" class="select" aria-label="排序方式">
+                <option value="default">默认排序</option>
+                <option value="size_desc">按文件大小降序</option>
+                <option value="name_asc">按文件名升序</option>
+              </select>
+            </div>
+            <div class="bulk-bar">
+              <span class="bulk-info" id="filteredCountText">显示 0 / 0 条</span>
+              <div class="bulk-links">
+                <button class="btn-link" id="btnCheckFiltered">勾选当前筛选</button>
+                <button class="btn-link" id="btnUncheckFiltered">取消当前筛选</button>
+                <button class="btn-link" id="btnResetDefault">恢复默认推荐</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="masterCheckbox" title="全选/取消当前筛选结果"></th>
+                  <th class="col-type">处理类型</th>
+                  <th class="col-src">原文件路径与判定依据</th>
+                  <th class="col-dst">目标归档 / 隔离路径</th>
+                  <th class="col-size">大小</th>
+                </tr>
+              </thead>
+              <tbody id="itemsTableBody">
+                <tr>
+                  <td colspan="5" class="empty-cell">请点击右上角“立即只读体检”开始扫描目录。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Subview: T1 Internal Governance -->
+        <div id="subview-warnings" hidden>
+          <div class="t1-toolbar">
+            <div class="segmented" role="tablist" aria-label="T1 治理模式">
+              <button class="seg-btn t1-mode-btn active" data-t1-mode="folders">按文件夹聚合 (<span id="cntFolderPairs">0</span> 组目录对)</button>
+              <button class="seg-btn t1-mode-btn" data-t1-mode="files">按文件组选主本 (<span id="cntT1FileGroups">0</span> 组)</button>
+            </div>
+            <button class="btn btn-primary" id="btnApplyT1" disabled>将已选冗余移入隔离区 (0)</button>
+          </div>
+
+          <!-- T1 Mode A: Folder Pairs -->
+          <div id="t1-mode-folders">
+            <div class="filter-bar">
+              <div class="filter-controls">
+                <input type="search" id="filterFolderKw" class="input search-input" placeholder="搜索目录路径关键词（如 年度计划、项目总结、归档）...">
+                <select id="filterFolderSubset" class="select" aria-label="按重合度筛选">
+                  <option value="all">全部重复目录对</option>
+                  <option value="subset">仅看 100% 冗余子集（无独有文件）</option>
+                  <option value="partial">仅看部分重合（各自含独有文件）</option>
+                </select>
+                <select id="filterFolderPageSize" class="select" aria-label="每页显示数量">
+                  <option value="20">每页 20 组</option>
+                  <option value="50" selected>每页 50 组</option>
+                  <option value="100">每页 100 组</option>
+                  <option value="200">每页 200 组</option>
+                  <option value="all">显示全部</option>
+                </select>
+              </div>
+              <div class="bulk-bar">
+                <span class="bulk-info" id="folderPairsInfo">共 0 组重复目录对</span>
+                <div class="bulk-links">
+                  <button class="btn-link" id="btnCheckFilteredPairs">勾选当前页</button>
+                  <button class="btn-link" id="btnCheckAllFilteredPairs">勾选全部筛选结果 (0)</button>
+                  <button class="btn-link" id="btnUncheckAllPairs">清空勾选</button>
+                </div>
+              </div>
+            </div>
+            <div id="folderPairsContainer" class="folder-pairs-list"></div>
+            <div class="pager" id="folderPairsPager" hidden></div>
+          </div>
+
+          <!-- T1 Mode B: File Groups (same-dir different-name & scattered) -->
+          <div id="t1-mode-files" hidden>
+            <div class="filter-bar">
+              <div class="filter-controls">
+                <input type="search" id="filterT1FileKw" class="input search-input" placeholder="搜索文件名或路径关键词...">
+                <select id="filterT1FileKind" class="select" aria-label="按重复类型筛选">
+                  <option value="all">全部重复类型</option>
+                  <option value="same_dir_diff_name">仅看同目录异名（情形 2）</option>
+                  <option value="cross_dir">仅看跨目录重复</option>
+                </select>
+                <select id="filterT1FileSort" class="select" aria-label="排序方式">
+                  <option value="size_desc">按单文件大小降序</option>
+                  <option value="default">默认扫描顺序</option>
+                </select>
+                <select id="filterT1FilePageSize" class="select" aria-label="每页显示数量">
+                  <option value="20">每页 20 组</option>
+                  <option value="50" selected>每页 50 组</option>
+                  <option value="100">每页 100 组</option>
+                  <option value="200">每页 200 组</option>
+                  <option value="all">显示全部</option>
+                </select>
+              </div>
+              <div class="bulk-bar">
+                <span class="bulk-info" id="t1FileGroupsInfo">共 0 组重复文件</span>
+                <div class="bulk-links">
+                  <button class="btn-link" id="btnCheckPageT1Groups">勾选当前页</button>
+                  <button class="btn-link" id="btnCheckAllFilteredT1Groups">勾选全部筛选结果 (0)</button>
+                  <button class="btn-link" id="btnUncheckAllT1Groups">清空勾选</button>
+                </div>
+              </div>
+            </div>
+            <div id="t1FileGroupsContainer" class="t1-groups-list"></div>
+            <div class="pager" id="t1FileGroupsPager" hidden></div>
+          </div>
+        </div>
+
+        <!-- Subview: T3 Orphans & Smart Adoption -->
+        <div id="subview-orphans" hidden>
+          <div class="t1-toolbar">
+            <div class="action-group">
+              <button class="btn" id="btnRecommendT3">智能推荐收编目录</button>
+              <span class="bulk-info" id="t3RecommendStatus">点击“智能推荐收编目录”按文件名关键词匹配最佳 T1 目录</span>
+            </div>
+            <button class="btn btn-primary" id="btnAdoptT3" disabled>收编已选孤本至 T1 (0)</button>
+          </div>
+          <div class="filter-bar">
+            <div class="filter-controls">
+              <input type="search" id="filterOrphanKeyword" class="input search-input" placeholder="筛选 T3 缓存区孤本路径、文件名或推荐目录...">
+              <select id="filterOrphanMatch" class="select" aria-label="按推荐状态筛选">
+                <option value="all">全部孤本</option>
+                <option value="matched">仅看已有推荐目录</option>
+                <option value="unmatched">仅看待手动指定</option>
+              </select>
+              <select id="filterOrphanPageSize" class="select" aria-label="每页显示数量">
+                <option value="50" selected>每页 50 条</option>
+                <option value="100">每页 100 条</option>
+                <option value="200">每页 200 条</option>
+                <option value="all">显示全部</option>
+              </select>
+            </div>
+            <div class="bulk-bar">
+              <span class="bulk-info" id="orphanCountText">共 0 份孤本（默认保护，确认后收编至 T1）</span>
+              <div class="bulk-links">
+                <button class="btn-link" id="btnCheckPageOrphans">勾选当前页有目标项</button>
+                <button class="btn-link" id="btnCheckAllMatchedOrphans">勾选全部有目标项 (0)</button>
+                <button class="btn-link" id="btnUncheckAllOrphans">清空勾选</button>
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="masterOrphanCb" title="全选当前页有目标目录的孤本"></th>
+                  <th class="col-src">原 T3 孤本文件</th>
+                  <th class="col-dst">建议收编至 T1 目录（可下拉改选或手动指定）</th>
+                  <th style="width:105px;">修改日期</th>
+                  <th class="col-size">大小</th>
+                </tr>
+              </thead>
+              <tbody id="orphansTableBody">
+                <tr><td colspan="5" class="empty-cell">暂无 T3 未归档孤本。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pager" id="orphansPager" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: SEMANTIC SEARCH -->
+    <section id="tab-search" class="tab-panel" hidden>
+      <div class="config-header">
+        <div>
+          <h1>本地离线语义检索</h1>
+          <p class="section-desc" id="searchStatsLine">自动继承 DocGuard 的 T1 核心目录与例外排除规则，100% 本地离线检索正文内容。</p>
+        </div>
+        <div class="action-group">
+          <button class="btn" id="btnBackfillLegacy" title="专门为历史 .doc / .xls / .ppt 补抽正文内容并更新索引" hidden>补抽旧版正文</button>
+          <button class="btn" id="btnStartBm25Index" title="跳过 AI 向量计算，极速建立/更新全文关键词索引">极速全文建库</button>
+          <button class="btn btn-primary" id="btnStartFullIndex">增量更新索引</button>
+          <button class="btn" id="btnStopIndex" hidden>安全暂停建库</button>
+        </div>
+      </div>
+
+      <div id="searchDepsBanner" class="banner banner-warn" hidden>
+        <div class="banner-body">当前处于 <strong>SQLite 全文关键词检索模式</strong>（未检测到 <code>fastembed</code>）。如需启用 AI 中文词义混合检索，请双击根目录的 <code>安装依赖.bat</code>（或执行 <code>pip install -r requirements.txt</code>）安装依赖后，重启控制台并点「增量更新索引」补齐向量。</div>
+      </div>
+
+      <div id="searchProgressCard" class="panel progress-card" hidden>
+        <div class="progress-head">
+          <strong id="searchProgressText">准备建库...</strong>
+          <span class="bulk-info" id="searchProgressPercent">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="searchProgressFill" style="width:0%"></div>
+        </div>
+        <div class="progress-sub" id="searchProgressFile"></div>
+      </div>
+
+      <div class="panel search-panel">
+        <div class="search-bar-row">
+          <input type="search" id="searchQueryInput" class="input search-main-input" placeholder="用大白话或关键词描述要找的正文内容，例如：去年年度预算方案里的成本管控措施、项目复盘结论...">
+          <button class="btn btn-primary" id="btnDoSearch">开始检索</button>
+        </div>
+        <div class="search-filters-row">
+          <div class="filter-controls">
+            <select id="searchModeSel" class="select" aria-label="检索模式">
+              <option value="hybrid">混合检索（词义 + 关键词）</option>
+              <option value="semantic">纯词义检索（记不清字眼）</option>
+              <option value="keyword">精确关键词检索</option>
+            </select>
+            <select id="searchSourceSel" class="select" aria-label="文档来源筛选">
+              <option value="">全部来源（正式 + AI 过程）</option>
+              <option value="t1_formal">仅 T1 正式定稿</option>
+              <option value="ai_agent">仅 AI 助手过程与记忆</option>
+            </select>
+            <select id="searchExtSel" class="select" aria-label="文档格式筛选">
+              <option value="">全部文档格式</option>
+              <option value=".docx">Word (.docx)</option>
+              <option value=".pdf">PDF (.pdf)</option>
+              <option value=".pptx">PPT (.pptx)</option>
+              <option value=".xlsx">Excel (.xlsx)</option>
+              <option value=".txt">文本 (.txt)</option>
+              <option value=".md">Markdown (.md)</option>
+            </select>
+            <label class="rerank-toggle" title="勾选后使用 BAAI/bge-reranker-v2-m3-int8 对前 12 条去重候选深度重排">
+              <input type="checkbox" id="searchRerankCb">
+              <span>AI 深度精排</span>
+            </label>
+            <select id="searchMinRerankSel" class="select" aria-label="精排严格度" style="min-width:128px;" hidden>
+              <option value="25" selected>严格度：均衡 (≥25%)</option>
+              <option value="40">严格度：较严 (≥40%)</option>
+              <option value="60">严格度：极严 (≥60%)</option>
+            </select>
+          </div>
+          <span class="bulk-info" id="searchMetaInfo"></span>
+        </div>
+      </div>
+
+      <div id="searchResultsList" class="search-results-list">
+        <div class="panel empty-cell">输入关键词或自然语言描述，按回车开始本地离线检索。若首次使用，请先点击右上角「极速全文建库」或「增量更新索引」。</div>
+      </div>
+    </section>
+
+    <!-- TAB: EMPTY DIRS CLEANUP -->
+    <section id="tab-empty" class="tab-panel" hidden>
+      <div class="config-header">
+        <div>
+          <h1>安全空文件夹清理</h1>
+          <p class="section-desc">严格仅扫描完全不含任何文件（包括非文档文件与隐藏文件）的纯空文件夹。清理调用系统级 <code>rmdir</code>，绝不删除任何非空目录或配置的根目录。</p>
+        </div>
+        <div class="action-group">
+          <button class="btn" id="btnScanEmptyDirs">扫描纯空文件夹</button>
+          <button class="btn btn-primary" id="btnCleanEmptyDirs" disabled>清理已选空目录 (0)</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="filter-bar">
+          <div class="filter-controls">
+            <input type="search" id="filterEmptyKw" class="input search-input" placeholder="搜索空文件夹路径关键词...">
+            <select id="filterEmptyTier" class="select" aria-label="按工作区筛选">
+              <option value="all">全部工作区</option>
+              <option value="T1_core">T1 核心工作区</option>
+              <option value="T2_sync">T2 云盘与协作区</option>
+              <option value="T3_cache">T3 缓存与下载区</option>
+            </select>
+          </div>
+          <div class="bulk-bar">
+            <span class="bulk-info" id="emptyDirsInfo">请点击右上角“扫描纯空文件夹”开始检测</span>
+            <div class="bulk-links">
+              <button class="btn-link" id="btnCheckAllEmpty">勾选当前筛选 (0)</button>
+              <button class="btn-link" id="btnUncheckAllEmpty">清空勾选</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="masterEmptyCb" title="全选当前筛选的空目录"></th>
+                <th style="width:120px;">所属工作区</th>
+                <th>纯空文件夹路径</th>
+                <th style="width:110px;text-align:center;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="emptyDirsTableBody">
+              <tr><td colspan="4" class="empty-cell">尚未扫描，点击右上角“扫描纯空文件夹”检测可清理的纯空目录。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CONFIG -->
+    <section id="tab-config" class="tab-panel" hidden>
+      <div class="config-header">
+        <div>
+          <h1>目录与识别规则配置</h1>
+          <p class="section-desc">修改后自动保存为规范的 <code>docguard_config.json</code>，无需手动转义反斜杠。</p>
+        </div>
+        <div class="action-group">
+          <button class="btn" id="btnSaveConfig">保存配置</button>
+          <button class="btn btn-primary" id="btnSaveAndScan">保存并立即体检</button>
+        </div>
+      </div>
+
+      <div class="config-grid">
+        <!-- Left column: Directories -->
+        <div class="config-col">
+          <div class="panel config-panel">
+            <h2>分层目录配置</h2>
+            <p class="section-desc">按权重级别划分目录：T1 核心区权重最高（仅做版本冷归档），T2 云盘区默认不自动勾选，T3 缓存区重复副本移入安全隔离区。</p>
+
+            <div class="tier-block" data-tier="T1_core">
+              <div class="tier-head">
+                <div>
+                  <h3>T1 核心工作区</h3>
+                  <span class="tier-desc">正式项目目录，权重 100，绝不自动跨目录移走</span>
+                </div>
+                <button class="btn btn-sm" data-pick-tier="T1_core">浏览文件夹</button>
+              </div>
+              <div class="path-list" id="list-T1_core"></div>
+              <div class="inline-add">
+                <input type="text" class="input" id="input-T1_core" placeholder="手动粘贴路径，例如 D:\核心项目">
+                <button class="btn btn-sm" data-add-tier="T1_core">添加</button>
+              </div>
+            </div>
+
+            <div class="tier-block" data-tier="T2_sync">
+              <div class="tier-head">
+                <div>
+                  <h3>T2 云盘与协作区</h3>
+                  <span class="tier-desc">云盘同步目录，权重 50，去重结果默认不勾选防误删</span>
+                </div>
+                <button class="btn btn-sm" data-pick-tier="T2_sync">浏览文件夹</button>
+              </div>
+              <div class="path-list" id="list-T2_sync"></div>
+              <div class="inline-add">
+                <input type="text" class="input" id="input-T2_sync" placeholder="手动粘贴路径，例如 D:\WPS云盘">
+                <button class="btn btn-sm" data-add-tier="T2_sync">添加</button>
+              </div>
+            </div>
+
+            <div class="tier-block" data-tier="T3_cache">
+              <div class="tier-head">
+                <div>
+                  <h3>T3 缓存与下载区</h3>
+                  <span class="tier-desc">微信接收与浏览器下载目录，权重 10，重复副本优先隔离</span>
+                </div>
+                <button class="btn btn-sm" data-pick-tier="T3_cache">浏览文件夹</button>
+              </div>
+              <div class="path-list" id="list-T3_cache"></div>
+              <div class="inline-add">
+                <input type="text" class="input" id="input-T3_cache" placeholder="手动粘贴路径，例如 C:\Users\...\Downloads">
+                <button class="btn btn-sm" data-add-tier="T3_cache">添加</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel config-panel">
+            <div class="tier-head" style="margin-bottom:6px;">
+              <div>
+                <h2>例外排除目录（不扫描区）</h2>
+                <p class="section-desc">添加到此处的指定文件夹及其所有子目录将被完全跳过，适用于“父目录需扫描，但其中某个子目录要例外保护”的场景。</p>
+              </div>
+              <button class="btn btn-sm" id="btnPickExcludedPath">浏览文件夹</button>
+            </div>
+            <div class="path-list" id="list-excluded-paths" style="margin-top:12px;"></div>
+            <div class="inline-add">
+              <input type="text" class="input" id="input-excluded-path" placeholder="手动粘贴例外路径，例如 D:\核心工作区\保密或例外子目录">
+              <button class="btn btn-sm" id="btnAddExcludedPath">添加</button>
+            </div>
+          </div>
+
+          <div class="panel config-panel">
+            <div class="tier-head" style="margin-bottom:6px;">
+              <div>
+                <h2>AI Agent 记忆与过程目录</h2>
+                <p class="section-desc">接入 Kimi、GPT、Gemini、豆包等本地助手的工作区或导出目录。仅做语义建库与 Obsidian 过程归档（04_AI_Agent_Memory），绝不自动删除或移动其原文件。</p>
+              </div>
+              <button class="btn btn-sm" id="btnPickAgentDir">浏览添加助手目录</button>
+            </div>
+            <div class="path-list" id="list-ai-agents" style="margin-top:12px;"></div>
+            <div class="inline-add">
+              <input type="text" class="input" id="input-agent-name" placeholder="助手名（如 豆包）" style="max-width:140px;">
+              <input type="text" class="input" id="input-agent-path" placeholder="目录路径，例如 D:\AI助手工作区">
+              <button class="btn btn-sm" id="btnAddAgentDir">添加</button>
+            </div>
+          </div>
+
+          <div class="panel config-panel">
+            <div class="tier-head" style="margin-bottom:6px;">
+              <div>
+                <h2>Obsidian 数据资产联动</h2>
+                <p class="section-desc">复用 DocSearch 索引库毫秒级读取正文摘要，支持目录指纹增量更新、正式资产卡（03）与 AI 过程记忆卡（04）语义自动双链。</p>
+              </div>
+              <button class="btn btn-sm" id="btnSyncObsidianFromConfig">立即同步</button>
+            </div>
+            <div class="form-row">
+              <label for="cfgObsidianVault">Obsidian Vault 根目录</label>
+              <div class="inline-add">
+                <input type="text" id="cfgObsidianVault" class="input" placeholder="D:\MyObsidianVault">
+                <button class="btn btn-sm" id="btnPickObsidianVault">浏览文件夹</button>
+              </div>
+            </div>
+            <div class="form-two-col">
+              <div class="form-row">
+                <label for="cfgObsidianSubfolder">正式资产卡子目录</label>
+                <input type="text" id="cfgObsidianSubfolder" class="input" placeholder="03_Assets_Index">
+              </div>
+              <div class="form-row">
+                <label for="cfgObsidianAgentSubfolder">AI 过程记忆子目录</label>
+                <input type="text" id="cfgObsidianAgentSubfolder" class="input" placeholder="04_AI_Agent_Memory">
+              </div>
+            </div>
+            <div class="form-two-col">
+              <div class="form-row">
+                <label for="cfgObsidianSchedule">后台定时静默同步</label>
+                <select id="cfgObsidianSchedule" class="select" style="width:100%;">
+                  <option value="0">关闭（仅手动或归档后触发）</option>
+                  <option value="30">每 30 分钟增量同步</option>
+                  <option value="60">每 1 小时增量同步</option>
+                  <option value="240">每 4 小时增量同步</option>
+                  <option value="720">每 12 小时增量同步</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="cfgObsidianMaxFiles">单卡展示最近文档上限</label>
+                <input type="number" id="cfgObsidianMaxFiles" class="input" min="10" max="500" value="80">
+              </div>
+            </div>
+            <label class="switch-row" style="margin-top:12px;">
+              <div>
+                <div class="switch-title">附带文档正文摘要（复用 DocSearch 索引库）</div>
+                <div class="switch-desc">每份文档下展示前 220 字核心摘要，优先直接从 docsearch.db 读取不重复读盘</div>
+              </div>
+              <input type="checkbox" id="cfgObsidianExcerpts" class="switch-input">
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">自动建立 AI 过程卡 → 正式项目主控卡语义双链</div>
+                <div class="switch-desc">基于向量/正文相似度，在 04_AI_Agent_Memory 卡片中自动挂载 [[关联项目主控卡]]</div>
+              </div>
+              <input type="checkbox" id="cfgObsidianAutoLink" class="switch-input">
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">执行归档/安全移动后自动刷新 Obsidian 资产卡</div>
+                <div class="switch-desc">开启后每次归档完旧版本，自动增量刷新资产清单</div>
+              </div>
+              <input type="checkbox" id="cfgObsidianAutoSync" class="switch-input">
+            </label>
+          </div>
+
+          <div class="panel config-panel">
+            <h2>LangExtract 结构化要点抽取</h2>
+            <p class="section-desc">接入 Google LangExtract：在「语义检索」结果中点击「智能抽取要点」，可精准提取牵头人、截止日期、行动项与风险并一键生成 Obsidian「会议与决策纪要」卡片。未填 API Key 时自动使用本地离线规则兜底。</p>
+            <div class="form-two-col">
+              <div class="form-row">
+                <label for="cfgLxModelId">模型 ID（Gemini 或 Ollama）</label>
+                <input type="text" id="cfgLxModelId" class="input" placeholder="gemini-2.5-flash">
+              </div>
+              <div class="form-row">
+                <label for="cfgLxModelUrl">本地模型地址（可选，如 Ollama）</label>
+                <input type="text" id="cfgLxModelUrl" class="input" placeholder="留空使用 Gemini，本地填 http://localhost:11434">
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="cfgLxApiKey">Gemini API Key（可选，留空自动读取系统环境变量 LANGEXTRACT_API_KEY）</label>
+              <input type="password" id="cfgLxApiKey" class="input" style="width:100%;" placeholder="AIza...">
+            </div>
+          </div>
+
+          <div class="panel config-panel">
+            <h2>归档与隔离位置</h2>
+            <div class="form-row">
+              <label for="cfgQuarantineRoot">安全隔离区根目录</label>
+              <div class="inline-add">
+                <input type="text" id="cfgQuarantineRoot" class="input" placeholder="D:\_安全隔离待删区">
+                <button class="btn btn-sm" id="btnPickQuarantine">浏览文件夹</button>
+              </div>
+            </div>
+            <div class="form-two-col">
+              <div class="form-row">
+                <label for="cfgArchiveFolder">同目录旧版本归档子文件夹名</label>
+                <input type="text" id="cfgArchiveFolder" class="input" placeholder="_历史版本归档">
+              </div>
+              <div class="form-row">
+                <label for="cfgAnnotatedFolder">含批注稿件二级子文件夹名</label>
+                <input type="text" id="cfgAnnotatedFolder" class="input" placeholder="批注记录">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right column: Engines, File Types, Keywords -->
+        <div class="config-col">
+          <div class="panel config-panel">
+            <h2>引擎与保护开关</h2>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">启用项目内版本冷归档引擎</div>
+                <div class="switch-desc">自动识别同目录下同名文档的日期与版本号，仅保留最新定稿在主目录</div>
+              </div>
+              <input type="checkbox" id="cfgEnableVersion" class="switch-input">
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">启用跨目录权重去重引擎</div>
+                <div class="switch-desc">通过 SHA-256 指纹识别 100% 一致副本，按 T1 &gt; T2 &gt; T3 权重隔离冗余文件</div>
+              </div>
+              <input type="checkbox" id="cfgEnableDedup" class="switch-input">
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">同版本 Word 与 PDF 联合保留</div>
+                <div class="switch-desc">当主目录最新版本同时存在同日期/同版本的 Word 与 PDF 时，两者均保留在主目录</div>
+              </div>
+              <input type="checkbox" id="cfgKeepDocxPdf" class="switch-input">
+            </label>
+          </div>
+
+          <div class="panel config-panel">
+            <h2>文件类型白名单</h2>
+            <p class="section-desc">只扫描勾选的办公文档扩展名，绝不触碰代码、数据库或系统文件。</p>
+            <div class="ext-grid" id="extPresetGrid"></div>
+            <div class="inline-add" style="margin-top:12px;">
+              <input type="text" id="inputCustomExt" class="input" placeholder="添加自定义扩展名，例如 .wps 或 .md">
+              <button class="btn btn-sm" id="btnAddCustomExt">添加类型</button>
+            </div>
+          </div>
+
+          <div class="panel config-panel">
+            <h2>排除目录与版本识别关键词</h2>
+            <p class="section-desc">多个关键词或目录名之间使用英文逗号、中文逗号或换行分隔。</p>
+
+            <div class="form-row">
+              <label for="cfgExcludedDirs">忽略的目录名（扫描时自动跳过）</label>
+              <textarea id="cfgExcludedDirs" class="textarea" rows="3"></textarea>
+            </div>
+            <div class="form-row">
+              <label for="cfgFinalKws">定稿优先关键词（命中时优先保留）</label>
+              <textarea id="cfgFinalKws" class="textarea" rows="2"></textarea>
+            </div>
+            <div class="form-row">
+              <label for="cfgAnnotatedKws">批注/修订关键词（归档时进入批注子目录）</label>
+              <textarea id="cfgAnnotatedKws" class="textarea" rows="2"></textarea>
+            </div>
+            <div class="form-row">
+              <label for="cfgNoiseTokens">草稿噪声词（提取基础文档名时自动剔除）</label>
+              <textarea id="cfgNoiseTokens" class="textarea" rows="2"></textarea>
+            </div>
+            <div class="form-row">
+              <label for="cfgSearchSynonyms">检索简称 / 同义词词典（每行一组，逗号分隔，如：年终, 年度总结）</label>
+              <textarea id="cfgSearchSynonyms" class="textarea" rows="3" placeholder="年终, 年度总结, 年中总结&#10;纪要, 会议纪要, 决策纪要&#10;预算, 财务预算, 全面预算"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HISTORY & UNDO -->
+    <section id="tab-history" class="tab-panel" hidden>
+      <div class="config-header">
+        <div>
+          <h1>操作台账与一键还原</h1>
+          <p class="section-desc">每次执行安全移动都会自动记录操作台账。如发现误移动，可在此一键将整批文件恢复至原目录（原位已有新文件时自动跳过保护）。</p>
+        </div>
+        <button class="btn" id="btnRefreshHistory">刷新记录</button>
+      </div>
+      <div id="historyList" class="history-list">
+        <div class="panel empty-cell">暂无操作台账记录。</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Confirm Apply Modal -->
+  <div id="applyModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="applyModalTitle">
+      <h2 id="applyModalTitle">确认执行安全移动</h2>
+      <p class="modal-desc">本次操作全程 <strong>0 物理删除</strong>，仅将勾选文档安全移至归档目录或安全隔离区，并自动生成 CSV 台账与一键还原脚本。</p>
+      <div class="modal-summary" id="applyModalSummary"></div>
+      <div class="modal-actions">
+        <button class="btn" id="btnCancelApply">取消</button>
+        <button class="btn btn-primary" id="btnConfirmApply">确认安全移动</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LangExtract Modal -->
+  <div id="extractModal" class="modal-backdrop" hidden>
+    <div class="modal" style="max-width:680px;" role="dialog" aria-modal="true" aria-labelledby="extractModalTitle">
+      <h2 id="extractModalTitle">文档结构化要点抽取</h2>
+      <p class="modal-desc" id="extractModalNotice"></p>
+      <div class="modal-summary" id="extractModalBody" style="max-height:380px;overflow-y:auto;"></div>
+      <div class="modal-actions">
+        <button class="btn" id="btnCloseExtract">关闭</button>
+        <button class="btn btn-primary" id="btnSaveExtractObsidian">写入 Obsidian 会议纪要</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Undo Modal -->
+  <div id="undoModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="undoModalTitle">
+      <h2 id="undoModalTitle">确认一键还原文件</h2>
+      <p class="modal-desc" id="undoModalDesc"></p>
+      <div class="modal-actions">
+        <button class="btn" id="btnCancelUndo">取消</button>
+        <button class="btn btn-primary" id="btnConfirmUndo">立即还原至原位</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
