@@ -24,8 +24,8 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent
 RELEASE_DIR = ROOT_DIR / "release"
-OUT_DIR = RELEASE_DIR / "DocGuard_Team_Portable"
-ZIP_PATH = RELEASE_DIR / "DocGuard_团队绿色版_v1.0.zip"
+OUT_DIR = RELEASE_DIR / "ZhiDang_v1.1.0_Portable"
+ZIP_PATH = RELEASE_DIR / "ZhiDang_v1.1.0_Windows_Portable.zip"
 
 CORE_FILES = [
     "docguard.py",
@@ -331,7 +331,7 @@ def copy_app_code_and_launchers(out_dir: Path):
 
     # Launchers (all CRLF, zero system Python dependency!)
     write_crlf(
-        out_dir / "1_启动_DocGuard桌面版.bat",
+        out_dir / "1_启动_智档桌面版.bat",
         """@echo off
 chcp 65001 >nul
 cd /d "%~dp0"
@@ -348,8 +348,8 @@ start "" "%~dp0runtime\\pythonw.exe" "%~dp0docguard_tray.pyw"
         """@echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-echo 正在为您在桌面创建「DocGuard 文档助手」快捷方式...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $desktop = [Environment]::GetFolderPath('Desktop'); $lnk = $ws.CreateShortcut((Join-Path $desktop 'DocGuard 文档助手.lnk')); $lnk.TargetPath = (Join-Path '%~dp0' 'runtime\\pythonw.exe'); $lnk.Arguments = '\"' + (Join-Path '%~dp0' 'docguard_tray.pyw') + '\"'; $lnk.WorkingDirectory = '%~dp0'; $lnk.IconLocation = (Join-Path '%~dp0' 'web\\docguard.ico'); $lnk.Description = 'DocGuard 本地文档整理与离线语义检索助手（绿色免安装）'; $lnk.Save(); Write-Host '[完成] 已在桌面创建快捷方式: DocGuard 文档助手.lnk'"
+echo 正在为您在桌面创建「智档 ZhiDang」快捷方式...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $desktop = [Environment]::GetFolderPath('Desktop'); $lnk = $ws.CreateShortcut((Join-Path $desktop '智档 ZhiDang.lnk')); $lnk.TargetPath = (Join-Path '%~dp0' 'runtime\\pythonw.exe'); $lnk.Arguments = '\"' + (Join-Path '%~dp0' 'docguard_tray.pyw') + '\"'; $lnk.WorkingDirectory = '%~dp0'; $lnk.IconLocation = (Join-Path '%~dp0' 'web\\docguard.ico'); $lnk.Description = '智档 ZhiDang 本地文档管家、离线语义检索与系统瘦身（绿色免安装）'; $lnk.Save(); Write-Host '[完成] 已在桌面创建快捷方式: 智档 ZhiDang.lnk'"
 echo.
 echo 提示：你可以右键桌面快捷方式选择「固定到任务栏」，以后随时一键呼出！
 pause
@@ -365,50 +365,49 @@ set "PYTHONHOME=%~dp0runtime"
 set "PYTHONNOUSERSITE=1"
 set "TCL_LIBRARY=%~dp0runtime\\tcl\\tcl8.6"
 set "TK_LIBRARY=%~dp0runtime\\tcl\\tk8.6"
-title DocGuard 控制台（调试模式）
+title 智档 ZhiDang 控制台（调试模式）
 "%~dp0runtime\\python.exe" "%~dp0docguard_web.py"
 pause
 """,
     )
 
     write_crlf(
-        out_dir / "README_团队快速上手指南.txt",
+        out_dir / "README_智档快速上手指南.txt",
         """============================================================
-DocGuard 本地文档安全整理与离线语义检索助手（团队绿色版 v1.0）
+智档 ZhiDang v1.1.0 · 本地文档管家、离线语义检索与系统瘦身
 ============================================================
 
 特点：
-  - 绿色免安装：已内置 Python 运行时与本地中文 AI 语义模型，无需装 Python、无需联网即可使用。
-  - 100% 本地离线：所有文档分析、索引与检索均在本机完成，绝不上传任何公司文件。
-  - 全程零物理删除：所有旧版本归档与去重清理仅执行安全移动，自动生成操作台账并支持一键还原。
+  - 绿色免安装：内置精简 Python 运行时与本地中文 AI 语义模型（bge-small-zh-v1.5），无需装 Python、断网可用。
+  - 100% 本地离线：所有文档分析、索引、语义检索与系统清理均在本机完成，绝不上传任何文件。
+  - 办公文档零物理删除：旧版本归档与跨目录去重仅执行安全移动，自动生成操作台账并支持一键还原。
+  - 无广告系统瘦身 6 合 1：内置白名单缓存清理、应用级聚合进程瘦身、开机自启管理、右键菜单无损屏蔽、网络测速与空目录清理。
 
 一、三步快速上手
-  第 1 步：将本压缩包解压到非 C 盘固定目录（例如 D:\\DocGuard\\）。
-  第 2 步：双击「2_创建桌面快捷方式.bat」生成桌面图标，或直接双击「1_启动_DocGuard桌面版.bat」。
-           程序将无黑框驻留右下角系统托盘，并自动弹出独立桌面窗口。
+  第 1 步：将本压缩包解压到非 C 盘固定目录（例如 D:\\ZhiDang\\）。
+  第 2 步：双击「2_创建桌面快捷方式.bat」生成桌面图标，或直接双击「1_启动_智档桌面版.bat」。
+           程序将无黑框驻留右下角系统托盘，并弹出独立桌面窗口。
   第 3 步：进入「目录与规则配置」页：
-           - 点击「浏览文件夹」添加你自己的 T1 核心工作区、T2 云盘区、T3 下载/微信缓存区；
-           - 如有不想扫描的保密子目录，加入「例外排除目录（不扫描区）」；
+           - 添加你自己的 T1 核心工作区、T2 云盘区、T3 下载/微信缓存区，以及例外排除目录；
+           - 如使用 Obsidian，填入 Vault 路径即可一键同步资产卡、Bases 看板与 Canvas 关联图谱；
            - 点击右上角「保存并立即体检」，即可开始文档去重与归档！
 
 二、开启本地离线正文与语义检索
   - 进入顶部「语义检索」页，点击「增量更新索引」即可为你的核心文档建库（支持随时暂停与断点续建）。
-  - 建库完成后，输入关键词或大白话即可毫秒级搜出文档与命中原文片段。
-  - 如需体验更高精度的「AI 深度精排」，在搜索栏勾选即可（首次勾选会自动从国内镜像下载约 570MB 精排模型）。
+  - 如需更高精度，勾选「AI 深度精排」（首次勾选按需下载约 570MB 精排模型，空闲 10 分钟自动卸载释放内存）。
 
-三、日常快捷技巧
-  - 右键右下角托盘图标可：打开控制台 / 直达语义检索 / 设置开机静默自启 / 查看日志 / 退出。
-  - 每次安全移动都会在 logs\\ 目录保留台账，在控制台「操作台账与还原」页可随时一键恢复原位。
+三、无广告系统瘦身 6 合 1
+  - 进入顶部「系统瘦身」页，可安全清理纯临时/渲染缓存、聚合查看高内存软件并一键退出、无损管理开机自启与鼠标右键菜单、一键网络测速与刷新 DNS。
 """,
     )
 
 
 def create_zip_archive(src_dir: Path, zip_path: Path):
-    print(f"[5/5] 正在压缩生成团队分享包: {zip_path.name} ...")
+    print(f"[5/5] 正在压缩生成智档便携包: {zip_path.name} ...")
     if zip_path.exists():
         zip_path.unlink()
     file_count = 0
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for f in src_dir.rglob("*"):
             if f.is_file():
                 arcname = Path(src_dir.name) / f.relative_to(src_dir)
