@@ -1,165 +1,179 @@
-# 智档 ZhiDang
+<p align="center">
+  <img src="./docs/assets/zhidang-logo.svg" width="88" height="88" alt="智档 ZhiDang Logo" />
+</p>
 
-> **Windows 本地文档管家 · 零物理删除归档去重 · 离线中文全文/语义检索 · Obsidian 自动同步 · 无广告系统瘦身**
->
-> *Local-first Windows document organizer, offline Chinese full-text & semantic search (SQLite FTS5 + BGE + Reranker), automatic Obsidian Vault / Bases / Canvas sync, and bloat-free PC system slimming — 100% offline, zero cloud upload.*
+<h1 align="center">智档 ZhiDang</h1>
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6)](#系统要求与平台说明)
-[![Release](https://img.shields.io/github/v/release/yur007/ZhiDang?label=Portable%20ZIP&color=0969da)](https://github.com/yur007/ZhiDang/releases/latest)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)](#快速开始)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Offline](https://img.shields.io/badge/Privacy-100%25%20Local%20Offline-2ea44f)](#核心安全红线)
+<p align="center">
+  <strong>面向 Windows 办公人群的本地文档管家与无广告系统瘦身工具</strong><br />
+  归档旧版本、清跨区重复、毫秒离线搜正文、自动同步 Obsidian 资产看板、顺手清缓存与右键菜单。<br />
+  数据 100% 留在本地，办公文档零物理删除，常驻托盘仅占 ~75 MB 内存。
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/yur007/ZhiDang/releases/latest"><strong>下载便携版（免装 Python）</strong></a> ·
+  <a href="#1-零物理删除文档治理版本冷归档与跨区去重">文档治理</a> ·
+  <a href="#2-本地离线语义检索与-obsidian-知识资产同步">离线检索与 Obsidian</a> ·
+  <a href="#3-无广告系统瘦身-6-合-1替代臃肿电脑管家">系统瘦身</a> ·
+  <a href="#快速上手">快速上手</a> ·
+  <a href="#常见问题">常见问题</a>
+</p>
 
-## 界面预览
+<p align="center">
+  <a href="https://github.com/yur007/ZhiDang/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/yur007/ZhiDang?label=Portable%20ZIP&color=2563EB" /></a>
+  <a href="https://github.com/yur007/ZhiDang/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/yur007/ZhiDang?style=flat" /></a>
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-475569" />
+  <img alt="Privacy" src="https://img.shields.io/badge/Privacy-100%25%20Local%20Offline-16A34A" />
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-0EA5E9" /></a>
+</p>
 
-### 1. 智能只读体检：项目内版本冷归档与跨目录权重去重
-![智档 ZhiDang 文档体检与去重界面](docs/screenshots/01_scan_archive.png)
-
-### 2. 本地离线中文语义检索：FTS5 全文 + BGE 向量 + 按需 AI 深度精排
-![智档 ZhiDang 本地离线语义检索界面](docs/screenshots/02_semantic_search.png)
-
-### 3. 无广告系统瘦身 6 合 1：缓存清理 · 进程聚合 · 自启管理 · 右键菜单无损清理 · 网络测速
-![智档 ZhiDang 系统瘦身与维护界面](docs/screenshots/03_system_slimming.png)
-
----
-
-## 为什么做「智档 ZhiDang」？
-
-日常 Windows 办公电脑里，大多数人的痛点集中在五件事：
-
-1. **版本爆炸**：一个项目文件夹里堆满 `方案V1`、`方案-修改稿`、`方案(1)`、`方案_标注修改`、`方案_终稿`，永远不敢删旧版，找定稿全靠翻。
-2. **跨区重复**：正式工作区、网盘同步区、微信接收与浏览器下载文件夹里存了大量一模一样的副本，既占空间又容易改错版本。
-3. **正文难找**：只记得大概意思、忘了文件名，系统搜索慢，Everything 只适合搜文件名，又绝不能把敏感办公文件上传到云端 AI。
-4. **知识断层**：硬盘里的正式定稿与日常 AI 助手过程文档各自散落，很难在 **Obsidian** 里形成一张实时联动的知识资产全景图。
-5. **电脑越用越卡**：不想装带广告、常驻吃内存的商业“电脑管家”，但又需要顺手的临时缓存清理、冗余进程查看、右键菜单精简和网络测速。
-
-**智档 ZhiDang** 把这五个环节打通为一个轻量的本地桌面工具（静默常驻仅占 **~75 MB 内存**），全程 100% 离线，不上传任何文件。
+<p align="center">
+  <a href="./docs/screenshots/01_scan_archive.png">
+    <img src="./docs/screenshots/01_scan_archive.png" width="960" alt="智档 ZhiDang 主界面：文档只读体检、版本冷归档与跨目录权重去重" />
+  </a><br />
+  <sub><strong>主控制台</strong> · 先只读体检再勾选移动，同目录旧稿冷归档 + 跨目录 SHA-256 权重去重，每步可一键还原</sub>
+</p>
 
 ---
 
-## 核心安全红线
+## 核心功能
 
-- **办公文档零物理删除**：文档治理引擎严格不含 `remove` / `unlink` / `rmtree`，所有旧版本归档与去重清理仅执行**安全移动**至 `_历史版本归档` 或你指定的隔离区。
-- **强制两步走与一键还原**：先只读体检与人工勾选预览，确认后再移动；每次移动自动生成 CSV 操作台账与 `.bat` 一键还原脚本，控制台内置还原入口。
-- **严格白名单与例外区**：只扫描勾选的办公文档扩展名（Word / PDF / PPT / Excel 等），支持「例外排除目录（不扫描区）」，绝不触碰代码仓库、数据库或系统文件。
-- **系统瘦身同样严守边界**：缓存清理只认写死的纯临时/渲染缓存白名单（绝不碰浏览器密码/Cookie、聊天记录与办公文档）；鼠标右键菜单清理采用微软官方无损隐藏/屏蔽标志（`LegacyDisable` / `Shell Extensions\Blocked`），绝不暴力删除注册表，随时一键恢复。
+日常办公最耗心力的往往不是写文档，而是**找定稿、怕删错、正文搜不到、Obsidian 懒得手工抄路径、电脑越用越卡又不想装带广告的电脑管家**。**智档 ZhiDang** 把这些高频场景整合进一个纯本地桌面工作台：所有扫描、索引、AI 向量与清理全部在本机离线运行，绝不上传任何文件。
+
+### 1. 零物理删除文档治理：版本冷归档与跨区去重
+
+- **严守安全红线**：核心文档引擎严格不含 `remove` / `unlink` / `rmtree`，先只读体检再人工勾选执行**安全移动**；每次移动自动生成 CSV 台账与 `.bat` 一键还原脚本。
+- **分层权重治理（T1 / T2 / T3）**：`T1 核心工作区`（权重 100，仅做同目录旧版冷归档与内部重复治理）、`T2 云盘同步区`（权重 50，默认不自动勾选防误移）、`T3 下载与微信缓存区`（权重 10，重复副本优先隔离，孤本受保护）。
+- **智能版本识别**：自动识别日期、版本号、`(1)` 副本、批注词与定稿关键词，支持同版本 Word + PDF 联合保留，旧版归入 `_历史版本归档` / `批注记录`；支持**例外排除目录（不扫描区）**与超长路径（`\\?\`）处理。
+- **T3 孤本语义智能收编**：基于本地向量 kNN 投票，为下载/微信文件夹里的未归档孤本推荐最匹配的 T1 正式目录，确认后一键收编。
+
+### 2. 本地离线语义检索与 Obsidian 知识资产同步
+
+- **SQLite FTS5 + BGE 混合召回**：内置本地 ONNX 中文向量模型 `BAAI/bge-small-zh-v1.5`（紧凑 `float16` 矩阵，26 万+文本块检索 `< 500 ms`），支持 `.docx`/`.doc`/`.pdf`/`.pptx`/`.ppt`/`.xlsx`/`.xls`/`.txt`/`.md`；自动识别缺失字库乱码 PDF、支持自定义简称同义词、相同副本折叠与命中片段居中高亮。
+- **按需 AI 深度精排（Rerank）**：勾选「AI 深度精排」后按需加载本地交叉编码器 `BAAI/bge-reranker-v2-m3-int8`，支持 25% / 40% / 60% 三档严格度过滤低相关噪点；**空闲 10 分钟自动卸载模型释放 ~800 MB 内存**。
+- **Obsidian 知识资产自动闭环**：直接复用本地索引摘要，增量同步生成 `03_Assets_Index` 项目主控卡、`04_AI_Agent_Memory` AI 助手过程卡（支持语义自动挂载 `[[双链]]`），自动输出 3 份 **Obsidian Bases (`.base`)** 数据看板与 1 份 **JSON Canvas (`.canvas`)** 关联图谱，无损保留你在标记区外的手写笔记。
+- **结构化要点抽取（可选）**：集成 Google `langextract`（支持 Gemini API / 本地 Ollama / 离线规则兜底），一键提取牵头人、截止日期、行动项与风险并写入 Obsidian 会议纪要。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/02_semantic_search.png"><img src="./docs/screenshots/02_semantic_search.png" alt="本地离线混合语义检索与 AI 深度精排" /></a><br />
+      <sub><strong>离线语义检索</strong> · 记不清文件名也能用大白话搜正文，支持精排与重复副本折叠</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/06_obsidian_config.png"><img src="./docs/screenshots/06_obsidian_config.png" alt="Obsidian 数据资产联动与分层目录配置" /></a><br />
+      <sub><strong>Obsidian 自动同步</strong> · 接入 AI 助手过程目录，定时静默刷新资产卡、Bases 看板与图谱</sub>
+    </td>
+  </tr>
+</table>
+
+### 3. 无广告系统瘦身 6 合 1（替代臃肿电脑管家）
+
+- **安全白名单缓存清理**：只扫描写死的纯临时/渲染缓存目录（`%TEMP%`、Chrome/Edge 缓存、桌面/AI 客户端缓存、pip/npm 缓存、崩溃转储、回收站、按需 UAC 系统更新缓存），**绝不碰浏览器密码/Cookie、聊天记录与办公文档**。
+- **应用级聚合进程与内存整理**：纯 Win32 毫秒级扫描，把同一软件的几十个子进程聚合成 1 行直观排行；系统核心进程与自身服务铁锁防误杀，支持一键安全退出高内存空闲软件与工作集内存整理。
+- **鼠标右键菜单无损清理**：自动过滤隐藏 Windows 核心右键项，只展示第三方软件叠加的文件/文件夹/桌面右键菜单；采用微软官方 **`LegacyDisable`** 与 **`Shell Extensions\Blocked`** 无损隐藏屏蔽，**绝不暴力删除注册表**，随时一键恢复。
+- **开机自启管理 + 网络测速与优化 + 纯空目录清理**：可视化开关当前用户开机自启（自动备份）；一键 5 秒无落地真实下载测速、多节点延迟体检、刷新 DNS、清理残留系统代理、切换高速 DNS（阿里/腾讯/DHCP）；纯空目录严格调用 `rmdir` 清理。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/03_system_slimming.png"><img src="./docs/screenshots/03_system_slimming.png" alt="白名单临时缓存与系统垃圾清理" /></a><br />
+      <sub><strong>安全缓存清理</strong> · 实时监控内存与 C 盘余量，白名单扫描后勾选彻底释放空间</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/04_sys_procs.png"><img src="./docs/screenshots/04_sys_procs.png" alt="应用级聚合进程与一键内存瘦身" /></a><br />
+      <sub><strong>进程与内存瘦身</strong> · 多进程按应用聚合一目了然，核心进程防误杀锁 + 一键释放内存</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="./docs/screenshots/05_sys_ctx_menu.png">
+    <img src="./docs/screenshots/05_sys_ctx_menu.png" width="760" alt="第三方鼠标右键菜单无损屏蔽与一键恢复" />
+  </a><br />
+  <sub><strong>右键菜单无损清理</strong> · 自动隐藏系统内置项，只管第三方叠加菜单，官方无损标志随时可恢复</sub>
+</p>
 
 ---
 
-## 核心功能一览
+## 快速上手
 
-| 模块 | 核心能力 |
-| :--- | :--- |
-| **分层目录治理（T1 / T2 / T3）** | `T1 核心工作区`（权重 100，仅做同目录旧版冷归档与内部重复治理）、`T2 云盘协作区`（权重 50，默认不自动勾选）、`T3 缓存下载区`（权重 10，重复副本优先隔离，孤本受保护）。 |
-| **项目内版本冷归档** | 自动识别中文日期、版本号、`(1)` 副本、批注/修订词与定稿关键词，保留最新定稿在主目录（支持同版本 Word + PDF 联合保留），旧版移入 `_历史版本归档` / `批注记录`。 |
-| **跨目录与 T1 内部去重** | 基于 SHA-256 指纹精准识别 100% 一致副本；针对 T1 内部重复提供「按文件夹聚合（目录对）」与「按文件组选主本（同目录异名/跨目录）」双视图治理。 |
-| **T3 孤本语义智能收编** | 结合本地语义向量（kNN 投票）与路径关键词，为下载/微信缓存区里的孤本推荐最匹配的 T1 正式归档目录，确认后一键收编。 |
-| **本地离线混合语义检索** | SQLite FTS5 全文倒排 + 本地 ONNX 中文向量模型 `BAAI/bge-small-zh-v1.5` 混合召回（紧凑 `float16` 矩阵 + 空闲工作集修剪）；支持纯 Python 抽取旧版 `.doc/.xls/.ppt` 正文、自动识别缺失字库乱码 PDF、同义词扩展、去重折叠副本与居中高亮片段。 |
-| **按需 AI 深度精排（Rerank）** | 勾选「AI 深度精排」后按需加载本地交叉编码器 `BAAI/bge-reranker-v2-m3-int8`，支持 25% / 40% / 60% 三档严格度过滤低相关噪点；空闲 10 分钟自动卸载释放 ~800 MB 内存。 |
-| **Obsidian 知识资产自动同步** | 复用 `docsearch.db` 摘要与目录指纹增量刷新：自动生成 `03_Assets_Index` 项目主控卡、`04_AI_Agent_Memory` AI 助手过程卡（支持语义自动挂载 `[[双链]]`），并生成 3 份 **Obsidian Bases (`.base`)** 数据看板与 1 份 **JSON Canvas (`.canvas`)** 关联图谱。无损保留你在标记区外的手写笔记。 |
-| **无广告系统瘦身（6 合 1）** | 严格白名单临时缓存清理 + 应用级聚合进程监控与内存整理 + 开机自启可视化开关（自动备份）+ 第三方鼠标右键菜单无损屏蔽与还原 + 真实网络测速与 DNS/残留代理修复 + 纯空目录安全清理。 |
-| **结构化要点抽取（可选）** | 集成 Google `langextract`（支持 Gemini API 或本地 Ollama，未配置时自动使用本地离线规则兜底），一键提取牵头人、截止日期、行动项与风险并生成 Obsidian 会议纪要卡。 |
-| **原生 Win32 系统托盘** | 纯 Python 标准库 + Win32 API 实现无黑框系统托盘启动器（`docguard_tray.pyw`），支持 Edge/Chrome 独立窗口、单实例防重与窗口唤醒防抖、开机静默自启。 |
+便携版开箱即用，**无需安装 Python 或配置环境**；所有文档、索引数据库与配置均保存在你的本机（仅支持 **Windows 10 / 11 64 位**）。
 
----
+### 方式一：下载绿色免安装便携版（推荐普通办公用户）
 
-## 整体工作流
+1. **下载解压**：前往 [**GitHub Releases 最新版本**](https://github.com/yur007/ZhiDang/releases/latest) 下载便携 ZIP（已内置精简 Python 运行时与离线中文语义模型 `bge-small-zh-v1.5`），解压到非 C 盘固定目录（例如 `D:\ZhiDang\`）。
+2. **启动常驻托盘**：双击 `1_启动_DocGuard桌面版.bat`（或双击 `2_创建桌面快捷方式.bat` 生成桌面图标），程序无黑框驻留右下角托盘并弹出独立桌面窗口。
+3. **开始整理与检索**：在「目录与规则配置」页添加你的 T1 / T2 / T3 目录与 Obsidian 仓库路径 → 点击右上角「**立即只读体检**」或切到「**语义检索**」点击「**增量更新索引**」。
 
-```text
-  [ T1 核心工作区 / T2 云盘区 / T3 缓存区 / AI 助手工作区 ]
-                          │
-                          ▼
-       ① 只读体检 → 版本冷归档 & 权重去重 & T3 语义收编
-          (零物理删除 · 移入隔离区 · 自动生成还原台账)
-                          │
-                          ▼
-       ② 本地离线索引 (docsearch.db)
-          SQLite FTS5 全文 + BGE-small-zh 向量 + 按需 BGE-Reranker 精排
-                          │
-                          ▼
-       ③ 一键增量同步 Obsidian Vault          ④ 无广告系统瘦身 6 合 1
-          资产卡 / AI 记忆双链 / Bases / Canvas    清缓存 / 管进程 / 右键 / 测速
+### 方式二：源码运行（推荐开发者 / 体验最新「系统瘦身 6 合 1」）
+
+```bash
+git clone https://github.com/yur007/ZhiDang.git
+cd ZhiDang
+pip install -r requirements.txt    # 或直接双击「安装依赖.bat」（内置清华镜像）
+python docguard_web.py             # 或双击「1_启动_桌面托盘版.bat」无黑框启动
 ```
 
----
-
-## 快速开始
-
-### 方式一：免安装绿色便携版（推荐普通办公用户直接下载）
-
-- **直接下载开箱即用**：前往 [**GitHub Releases 最新版本页面**](https://github.com/yur007/ZhiDang/releases/latest) 下载便携压缩包（已内置精简 Python 运行时与离线 `bge-small-zh-v1.5` 中文语义模型），解压到非 C 盘固定目录后双击 `1_启动_DocGuard桌面版.bat` 即可零配置离线运行。
-- **自行重新打包分享给团队**：项目内置打包脚本 [`build_portable_release.py`](build_portable_release.py)，开发者可本地一键组装团队便携包：
-  ```bash
-  python build_portable_release.py
-  ```
-
-### 方式二：源码运行（推荐开发者 / 体验最新「系统瘦身」功能）
-
-1. **克隆仓库**
-   ```bash
-   git clone https://github.com/yur007/ZhiDang.git
-   cd ZhiDang
-   ```
-
-2. **安装依赖**（双击 `安装依赖.bat`，或在终端执行）
-   ```bash
-   pip install -r requirements.txt
-   ```
-   > 若仅使用「文档体检、归档去重、SQLite 全文检索与系统瘦身」，甚至无需安装 `fastembed` 也可直接启动；安装 `fastembed` 后即可解锁 AI 中文语义检索与深度精排。
-
-3. **启动控制台**
-   - **桌面托盘独立窗口版（推荐日常使用）**：双击 `1_启动_桌面托盘版.bat`（或双击 `2_创建桌面快捷方式.bat` 在桌面生成图标）。
-   - **命令行调试版**：双击 `0_启动可视化控制台.bat`，或运行 `python docguard_web.py`。
-   - 首次启动会自动根据 `docguard_config.example.json` 生成本地私有配置文件 `docguard_config.json`（已加入 `.gitignore`）。
-
-4. **三步完成首次配置**
-   - 打开「**目录与规则配置**」页，点击「浏览文件夹」添加你的 T1 核心工作区、T2 云盘区、T3 下载/微信缓存区，以及需要跳过的「例外排除目录」；
-   - 点击右上角「**保存并立即体检**」，即可查看归档与去重建议；
-   - 切到「**语义检索**」页点击「**增量更新索引**」建立离线索引；或切到「**系统瘦身**」体验日常缓存/右键/网络维护。
-
----
-
-## 系统要求与平台说明
-
-- **操作系统**：**Windows 10 / Windows 11（64 位）**（深度适配 Win32 超长路径、资源管理器精准定位、无黑框系统托盘、右键菜单与网络诊断）。
-- **Python 版本**：Python 3.10 及以上（已在 Python 3.14 完整验证）。
-- **模型存储**：首次启用 AI 语义检索会自动下载 `BAAI/bge-small-zh-v1.5`（约 91 MB）；首次勾选「AI 深度精排」会按需下载 `BAAI/bge-reranker-v2-m3-int8`（约 570 MB），均缓存在本地 `DocSearch_v1.0/models/` 中。
+> - 首次启动会自动由 `docguard_config.example.json` 生成私有配置 `docguard_config.json`（已被 `.gitignore` 忽略）。
+> - 如需重新组装免安装团队便携包，直接运行 `python build_portable_release.py` 即可。
 
 ---
 
 ## 目录结构
 
-```text
-ZhiDang/
-├── docguard.py                  # 核心扫描、版本冷归档、SHA-256 去重、空目录清理与安全移动引擎
-├── docguard_web.py              # 本地 HTTP API 服务与前端静态资源托管（默认端口 8765）
-├── docsearch_engine.py          # 本地离线 SQLite FTS5 + BGE 语义向量（float16）+ 按需精排引擎
-├── docguard_obsidian.py         # Obsidian 资产卡、AI 记忆双链、Bases (.base) 与 Canvas (.canvas) 同步
-├── docguard_extract.py          # Google LangExtract / Ollama / 本地规则结构化要点抽取
-├── docguard_sysclean.py         # 无广告系统瘦身引擎（缓存 / 进程 / 自启 / 右键菜单 / 网络测速）
-├── compact_fts.py               # SQLite FTS5 索引瘦身压缩工具（detail=column + VACUUM）
-├── docguard_tray.pyw            # 零第三方依赖 Windows 系统托盘启动器
-├── build_portable_release.py    # 团队免安装绿色便携版一键打包脚本
-├── docguard_config.example.json # 脱敏默认配置模板（首次运行自动复制为 docguard_config.json）
-├── requirements.txt             # Python 依赖清单
-├── web/                         # 原生 HTML / CSS / JS 前端控制台（无构建依赖）
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js
-│   ├── sysclean.js
-│   └── docguard.ico
-└── docs/screenshots/            # 脱敏界面预览截图
+| 文件 / 目录 | 说明 |
+| :--- | :--- |
+| `docguard.py` | 核心文档只读体检、版本冷归档、SHA-256 去重、空目录清理与安全移动引擎 |
+| `docsearch_engine.py` | SQLite FTS5 + BGE 紧凑 `float16` 语义向量 + 按需精排与空闲卸载引擎 |
+| `docguard_obsidian.py` | Obsidian 资产卡、AI 记忆语义双链、Bases (`.base`) 与 Canvas (`.canvas`) 同步 |
+| `docguard_sysclean.py` | 零依赖系统瘦身引擎（白名单缓存 / 聚合进程 / 自启 / 右键菜单 / 网络测速优化） |
+| `docguard_extract.py` | Google LangExtract / Ollama / 本地离线规则结构化要点抽取 |
+| `docguard_web.py` / `docguard_tray.pyw` | 本地 HTTP API 控制台与零依赖 Win32 系统托盘启动器 |
+| `compact_fts.py` / `build_portable_release.py` | FTS5 索引瘦身压缩工具与团队免安装便携版一键打包脚本 |
+| `web/` | 原生 HTML / CSS / JS 前端界面（无 Node 构建依赖） |
+
+---
+
+## 常见问题
+
+<details>
+<summary><b>1. 索引库 <code>docsearch.db</code> 变大后如何瘦身？</b></summary>
+
+当索引数万份长文档后，可先暂停控制台，运行内置压缩脚本：
+```bash
+python compact_fts.py
 ```
+它会将 FTS5 倒排索引重建为紧凑的 `detail=column` 格式并执行 `VACUUM`，在不影响向量与检索精度的前提下显著释放磁盘空间。
+</details>
+
+<details>
+<summary><b>2. 如何配合 Obsidian 查看自动生成的 Bases 看板与 Canvas 关联图谱？</b></summary>
+
+1. 在控制台「目录与规则配置」填写你的 Obsidian Vault 根目录并保存；
+2. 点击顶部「**同步 Obsidian**」按钮；
+3. 在 Obsidian（建议 1.9+ 版本）中打开，即可在 `03_Assets_Index/` 下看到各项目主控卡、3 份 `.base` 数据看板与 `.canvas` 关联图谱。
+</details>
+
+<details>
+<summary><b>3. 右键菜单禁用后如果想恢复怎么办？</b></summary>
+
+智档从不删除第三方软件的原始注册表项，仅写入微软官方支持的隐藏/屏蔽标志。随时回到「系统瘦身 → 右键菜单清理」点击对应项的「**一键恢复**」即可原样还原。
+</details>
+
+<details>
+<summary><b>4. 为什么个别文档移动时提示被占用？</b></summary>
+
+若目标文件正被 Word / WPS / PDF 阅读器打开，或正被云盘客户端锁定同步，Windows 会拒绝跨盘移动。关闭对应软件或暂停云盘同步后重试即可，智档绝不强制破坏正在写入的文件。
+</details>
 
 ---
 
 ## 安全与免责声明
 
-- 本工具坚持**办公文档零物理删除**原则，但任何批量文件整理操作仍建议先在少量测试目录体验，并做好重要数据的常规备份。
-- 如对文档移动或右键/自启调整不满意，可直接在控制台对应页面一键恢复。
+- 本工具坚持**办公文档零物理删除**原则，但任何批量文件整理或系统清理操作仍建议先在少量测试目录体验，并做好重要数据的常规备份。
+- 如对文档移动不满意，请直接在控制台「操作台账与还原」页或 `logs/` 目录下的还原脚本一键恢复。
 
 ## License
 
-本项目基于 [MIT License](LICENSE) 开源，欢迎提交 Issue、建议与 Pull Request！
+本项目基于 [MIT License](LICENSE) 开源，欢迎提交 Issue、建议与 Pull Request。如果这个工具帮到了你，欢迎点一颗 **Star** 支持！
