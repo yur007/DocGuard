@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DocGuard 本地文档安全归档与去重控制台</title>
+  <title>智档 ZhiDang · 本地文档管家 · 离线语义检索 · 系统瘦身</title>
   <link rel="icon" href="/docguard.ico">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -11,17 +11,17 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">DG</span>
+        <span class="brand-mark" aria-hidden="true">智</span>
         <div class="brand-text">
-          <div class="brand-title">DocGuard</div>
-          <div class="brand-sub">零物理删除 · 本地安全归档与去重</div>
+          <div class="brand-title">智档 ZhiDang</div>
+          <div class="brand-sub">零物理删除 · 本地文档治理 · 离线语义检索 · 系统瘦身</div>
         </div>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="功能视图切换">
         <button class="nav-tab active" role="tab" aria-selected="true" data-tab="scan">扫描与筛选</button>
         <button class="nav-tab" role="tab" aria-selected="false" data-tab="search">语义检索</button>
-        <button class="nav-tab" role="tab" aria-selected="false" data-tab="empty">空目录清理</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="empty">系统瘦身</button>
         <button class="nav-tab" role="tab" aria-selected="false" data-tab="config">目录与规则配置<span class="dirty-dot" id="configDirtyDot" hidden></span></button>
         <button class="nav-tab" role="tab" aria-selected="false" data-tab="history">操作台账与还原</button>
       </nav>
@@ -275,7 +275,7 @@
       <div class="config-header">
         <div>
           <h1>本地离线语义检索</h1>
-          <p class="section-desc" id="searchStatsLine">自动继承 DocGuard 的 T1 核心目录与例外排除规则，100% 本地离线检索正文内容。</p>
+          <p class="section-desc" id="searchStatsLine">自动继承智档的 T1 核心目录与例外排除规则，100% 本地离线检索正文内容。</p>
         </div>
         <div class="action-group">
           <button class="btn" id="btnBackfillLegacy" title="专门为历史 .doc / .xls / .ppt 补抽正文内容并更新索引" hidden>补抽旧版正文</button>
@@ -345,52 +345,278 @@
       </div>
     </section>
 
-    <!-- TAB: EMPTY DIRS CLEANUP -->
+    <!-- TAB: SYSTEM SLIMMING & CLEANUP (6-in-1) -->
     <section id="tab-empty" class="tab-panel" hidden>
       <div class="config-header">
         <div>
-          <h1>安全空文件夹清理</h1>
-          <p class="section-desc">严格仅扫描完全不含任何文件（包括非文档文件与隐藏文件）的纯空文件夹。清理调用系统级 <code>rmdir</code>，绝不删除任何非空目录或配置的根目录。</p>
+          <h1>系统瘦身与日常维护</h1>
+          <p class="section-desc">零广告、零常驻负担的本地轻量化电脑管家：安全白名单缓存清理、应用级进程瘦身、开机自启与右键菜单无损管理、网络测速与空目录清理。</p>
         </div>
         <div class="action-group">
-          <button class="btn" id="btnScanEmptyDirs">扫描纯空文件夹</button>
-          <button class="btn btn-primary" id="btnCleanEmptyDirs" disabled>清理已选空目录 (0)</button>
+          <button class="btn" id="btnSysRefreshOverview">刷新状态</button>
+          <button class="btn btn-primary" id="btnSysTrimMemoryTop">一键整理释放内存</button>
+        </div>
+      </div>
+
+      <div class="summary-strip summary-strip-4" id="sysSummaryStrip">
+        <div class="stat-item">
+          <div class="stat-label">当前内存占用</div>
+          <div class="stat-value" id="sysStatRam">-</div>
+          <div class="stat-sub" id="sysStatRamSub">加载中...</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">C 盘可用空间</div>
+          <div class="stat-value" id="sysStatCDrive">-</div>
+          <div class="stat-sub" id="sysStatCDriveSub">检测本地固定磁盘</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">可安全清理缓存</div>
+          <div class="stat-value accent" id="sysStatCache">待扫描</div>
+          <div class="stat-sub" id="sysStatCacheSub">仅限纯临时与渲染缓存白名单</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">系统网络与代理</div>
+          <div class="stat-value stat-time" id="sysStatNet">-</div>
+          <div class="stat-sub" id="sysStatNetSub">点击「网络测速与优化」体检</div>
         </div>
       </div>
 
       <div class="panel">
-        <div class="filter-bar">
-          <div class="filter-controls">
-            <input type="search" id="filterEmptyKw" class="input search-input" placeholder="搜索空文件夹路径关键词...">
-            <select id="filterEmptyTier" class="select" aria-label="按工作区筛选">
-              <option value="all">全部工作区</option>
-              <option value="T1_core">T1 核心工作区</option>
-              <option value="T2_sync">T2 云盘与协作区</option>
-              <option value="T3_cache">T3 缓存与下载区</option>
-            </select>
+        <div class="panel-head sys-subnav-head">
+          <div class="segmented sys-segmented" role="tablist" aria-label="系统瘦身功能子视图">
+            <button class="seg-btn sys-sub-btn active" data-sysview="cache">缓存与垃圾清理</button>
+            <button class="seg-btn sys-sub-btn" data-sysview="proc">进程与内存瘦身</button>
+            <button class="seg-btn sys-sub-btn" data-sysview="startup">开机自启管理</button>
+            <button class="seg-btn sys-sub-btn" data-sysview="ctx">右键菜单清理</button>
+            <button class="seg-btn sys-sub-btn" data-sysview="net">网络测速与优化</button>
+            <button class="seg-btn sys-sub-btn" data-sysview="empty">纯空目录清理</button>
           </div>
-          <div class="bulk-bar">
-            <span class="bulk-info" id="emptyDirsInfo">请点击右上角“扫描纯空文件夹”开始检测</span>
-            <div class="bulk-links">
-              <button class="btn-link" id="btnCheckAllEmpty">勾选当前筛选 (0)</button>
-              <button class="btn-link" id="btnUncheckAllEmpty">清空勾选</button>
+        </div>
+
+        <!-- SUBVIEW 1: CACHE & JUNK CLEANER -->
+        <div id="sysview-cache" class="sysview-body">
+          <div class="t1-toolbar">
+            <div class="action-group">
+              <button class="btn" id="btnSysScanCaches">扫描临时缓存</button>
+              <span class="bulk-info" id="sysCacheSummaryText">只扫描纯临时与渲染缓存白名单，绝不触碰浏览器密码/Cookie、微信聊天记录或任何办公文档。</span>
+            </div>
+            <button class="btn btn-primary" id="btnSysCleanCaches" disabled>彻底清理已选缓存 (0 B)</button>
+          </div>
+          <div id="sysCacheResultBanner" class="banner banner-ok" hidden>
+            <div class="banner-body" id="sysCacheResultText"></div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="masterSysCacheCb" title="全选非管理员项"></th>
+                  <th style="width:240px;">清理分类</th>
+                  <th>安全范围说明与路径样本</th>
+                  <th style="width:95px;text-align:right;">文件数</th>
+                  <th class="col-size">可释放空间</th>
+                </tr>
+              </thead>
+              <tbody id="sysCachesTableBody">
+                <tr><td colspan="5" class="empty-cell">点击「扫描临时缓存」计算各分类可安全释放的空间。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBVIEW 2: PROCESS & MEMORY SLIMMING -->
+        <div id="sysview-proc" class="sysview-body" hidden>
+          <div class="t1-toolbar">
+            <div class="filter-controls" style="flex:1;">
+              <input type="search" id="filterSysProcKw" class="input search-input" placeholder="筛选应用名称或进程名（如 Kimi、Chrome、Doubao）...">
+              <span class="bulk-info" id="sysProcSummaryText">按软件聚合显示多进程占用，系统核心进程已锁定防误杀。</span>
+            </div>
+            <div class="action-group">
+              <button class="btn" id="btnSysRefreshProcs">刷新进程排行</button>
+              <button class="btn btn-primary" id="btnSysTrimMemory">整理释放空闲内存</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:240px;">程序名称</th>
+                  <th style="width:90px;text-align:right;">进程数</th>
+                  <th style="width:125px;text-align:right;">占用内存</th>
+                  <th style="width:120px;text-align:right;">累计 CPU</th>
+                  <th style="width:130px;text-align:center;">安全操作</th>
+                </tr>
+              </thead>
+              <tbody id="sysProcsTableBody">
+                <tr><td colspan="5" class="empty-cell">加载进程列表中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBVIEW 3: STARTUP MANAGER -->
+        <div id="sysview-startup" class="sysview-body" hidden>
+          <div class="t1-toolbar">
+            <span class="bulk-info" id="sysStartupSummaryText">管理当前用户开机自启项；禁用时自动备份原启动路径至 logs/，随时可一键恢复。</span>
+            <button class="btn" id="btnSysRefreshStartup">刷新自启列表</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:210px;">自启项名称</th>
+                  <th style="width:130px;">范围与状态</th>
+                  <th>启动命令路径</th>
+                  <th style="width:120px;text-align:center;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="sysStartupTableBody">
+                <tr><td colspan="4" class="empty-cell">加载开机自启列表中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBVIEW 4: CONTEXT MENU CLEANER -->
+        <div id="sysview-ctx" class="sysview-body" hidden>
+          <div class="t1-toolbar">
+            <div class="filter-controls" style="flex:1;">
+              <input type="search" id="filterSysCtxKw" class="input search-input" placeholder="搜索右键菜单名称、软件名或 DLL 路径...">
+              <select id="filterSysCtxLoc" class="select" aria-label="按右键出现位置筛选">
+                <option value="all">全部出现位置</option>
+                <option value="文件">仅文件右键</option>
+                <option value="文件夹">仅文件夹右键</option>
+                <option value="桌面">仅桌面/空白处右键</option>
+                <option value="所有对象">仅所有对象右键</option>
+              </select>
+            </div>
+            <button class="btn" id="btnSysRefreshCtx">扫描第三方右键菜单</button>
+          </div>
+          <div class="banner banner-info" style="margin-bottom:12px;">
+            <div class="banner-body">已自动过滤隐藏 Windows 核心右键项（打开、复制、删除、属性等）。禁用采用微软官方无损标志（<code>LegacyDisable</code> 与 <code>Shell Extensions\Blocked</code>），<strong>绝不删除原注册表项</strong>，随时可一键恢复。</div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:220px;">右键菜单项</th>
+                  <th style="width:130px;">出现位置</th>
+                  <th style="width:130px;">类型 / 状态</th>
+                  <th>指向程序或扩展 DLL</th>
+                  <th style="width:120px;text-align:center;">无损操作</th>
+                </tr>
+              </thead>
+              <tbody id="sysCtxTableBody">
+                <tr><td colspan="5" class="empty-cell">点击「扫描第三方右键菜单」检测当前系统叠加的第三方右键项。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBVIEW 5: NETWORK SPEEDTEST & OPTIMIZER -->
+        <div id="sysview-net" class="sysview-body" hidden>
+          <div class="t1-toolbar">
+            <span class="bulk-info" id="sysNetSummaryText">检测当前网卡、DNS、残留系统代理、多节点延迟与真实下载带宽，并提供实用网络修复工具。</span>
+            <div class="action-group">
+              <button class="btn" id="btnSysNetStatus">刷新网卡状态</button>
+              <button class="btn btn-primary" id="btnSysNetSpeedtest">开始一键测速与体检</button>
+            </div>
+          </div>
+
+          <div class="net-grid">
+            <div class="net-card">
+              <h3>当前网络与代理状态</h3>
+              <div id="sysNetAdapterBox" class="net-kv-list">
+                <div class="empty-cell" style="padding:16px 0;">正在读取网卡与代理状态...</div>
+              </div>
+            </div>
+            <div class="net-card">
+              <h3>实测下载带宽与诊断</h3>
+              <div id="sysNetSpeedBox" class="net-speed-box">
+                <div class="net-speed-big" id="sysNetSpeedVal">-- Mbps</div>
+                <div class="bulk-info" id="sysNetSpeedSub">点击右上角「开始一键测速与体检」运行 5 秒无落地真实测速</div>
+              </div>
+              <div id="sysNetTipsBox" class="net-tips-box" hidden></div>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-top:14px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:190px;">探测节点</th>
+                  <th>目标地址</th>
+                  <th style="width:120px;text-align:right;">平均延迟</th>
+                  <th style="width:100px;text-align:right;">丢包率</th>
+                  <th style="width:110px;text-align:center;">连通状态</th>
+                </tr>
+              </thead>
+              <tbody id="sysNetProbesBody">
+                <tr><td colspan="5" class="empty-cell">尚未测速，点击「开始一键测速与体检」测试路由器网关、国内 DNS 与国际节点延迟。</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="net-tools-bar">
+            <div class="net-tools-group">
+              <strong>一键实用网络优化：</strong>
+              <button class="btn btn-sm" id="btnSysFlushDns">刷新 DNS 缓存</button>
+              <button class="btn btn-sm" id="btnSysClearProxy">关闭异常残留代理</button>
+              <button class="btn btn-sm" id="btnSysResetWinsock" title="需要 UAC 管理员确认">重置 Winsock 网络栈 (UAC)</button>
+            </div>
+            <div class="net-tools-group">
+              <select id="selSysDnsPreset" class="select" aria-label="选择高速 DNS 预设">
+                <option value="mixed">阿里 + 腾讯双高速 (223.5.5.5 / 119.29.29.29)</option>
+                <option value="alidns">阿里公共 DNS (223.5.5.5 / 223.6.6.6)</option>
+                <option value="dnspod">腾讯 DNSPod (119.29.29.29 / 119.28.28.28)</option>
+                <option value="dhcp">恢复自动获取 DNS (DHCP)</option>
+              </select>
+              <button class="btn btn-sm btn-primary" id="btnSysSetDns" title="需要 UAC 管理员确认">应用 DNS (UAC)</button>
             </div>
           </div>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th class="col-check"><input type="checkbox" id="masterEmptyCb" title="全选当前筛选的空目录"></th>
-                <th style="width:120px;">所属工作区</th>
-                <th>纯空文件夹路径</th>
-                <th style="width:110px;text-align:center;">操作</th>
-              </tr>
-            </thead>
-            <tbody id="emptyDirsTableBody">
-              <tr><td colspan="4" class="empty-cell">尚未扫描，点击右上角“扫描纯空文件夹”检测可清理的纯空目录。</td></tr>
-            </tbody>
-          </table>
+
+        <!-- SUBVIEW 6: SAFE EMPTY DIRS CLEANUP (existing feature) -->
+        <div id="sysview-empty" class="sysview-body" hidden>
+          <div class="t1-toolbar">
+            <div class="action-group">
+              <button class="btn" id="btnScanEmptyDirs">扫描纯空文件夹</button>
+              <span class="bulk-info">严格仅扫描完全不含任何文件（含隐藏文件）的纯空目录，清理调用系统级 <code>rmdir</code>，绝不删根目录。</span>
+            </div>
+            <button class="btn btn-primary" id="btnCleanEmptyDirs" disabled>清理已选空目录 (0)</button>
+          </div>
+          <div class="filter-bar">
+            <div class="filter-controls">
+              <input type="search" id="filterEmptyKw" class="input search-input" placeholder="搜索空文件夹路径关键词...">
+              <select id="filterEmptyTier" class="select" aria-label="按工作区筛选">
+                <option value="all">全部工作区</option>
+                <option value="T1_core">T1 核心工作区</option>
+                <option value="T2_sync">T2 云盘与协作区</option>
+                <option value="T3_cache">T3 缓存与下载区</option>
+              </select>
+            </div>
+            <div class="bulk-bar">
+              <span class="bulk-info" id="emptyDirsInfo">请点击左上角“扫描纯空文件夹”开始检测</span>
+              <div class="bulk-links">
+                <button class="btn-link" id="btnCheckAllEmpty">勾选当前筛选 (0)</button>
+                <button class="btn-link" id="btnUncheckAllEmpty">清空勾选</button>
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="masterEmptyCb" title="全选当前筛选的空目录"></th>
+                  <th style="width:120px;">所属工作区</th>
+                  <th>纯空文件夹路径</th>
+                  <th style="width:110px;text-align:center;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="emptyDirsTableBody">
+                <tr><td colspan="4" class="empty-cell">尚未扫描，点击“扫描纯空文件夹”检测可清理的纯空目录。</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -717,5 +943,6 @@
   </div>
 
   <script src="/app.js"></script>
+  <script src="/sysclean.js"></script>
 </body>
 </html>

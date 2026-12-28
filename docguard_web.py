@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 import docguard
 import docguard_extract
 import docguard_obsidian
+import docguard_sysclean
 import docsearch_engine
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -400,6 +401,18 @@ class DocGuardHandler(BaseHTTPRequestHandler):
                     q, mode=mode, ext_filter=ext, source_filter=src, use_rerank=rerank, min_rerank=min_rr
                 )
                 self._send_json({"ok": True, **data})
+            elif path == "/api/sys/overview":
+                self._send_json({"ok": True, "overview": docguard_sysclean.get_system_overview()})
+            elif path == "/api/sys/caches/scan":
+                self._send_json({"ok": True, "caches": docguard_sysclean.scan_caches(), "overview": docguard_sysclean.get_system_overview()})
+            elif path == "/api/sys/processes":
+                self._send_json({"ok": True, **docguard_sysclean.list_processes()})
+            elif path == "/api/sys/startup":
+                self._send_json({"ok": True, **docguard_sysclean.list_startup_items()})
+            elif path == "/api/sys/context-menu":
+                self._send_json({"ok": True, **docguard_sysclean.list_context_menu_items()})
+            elif path == "/api/sys/network/status":
+                self._send_json({"ok": True, "network": docguard_sysclean.get_network_status()})
             else:
                 self._serve_static(path)
         except Exception as e:
@@ -768,6 +781,45 @@ class DocGuardHandler(BaseHTTPRequestHandler):
                     return
                 reveal_in_explorer(target)
                 self._send_json({"ok": True})
+
+            elif path == "/api/sys/caches/clean":
+                ids = body.get("ids", [])
+                res = docguard_sysclean.clean_caches(ids)
+                self._send_json({"ok": True, **res})
+
+            elif path == "/api/sys/processes/kill":
+                app_name = str(body.get("name", "")).strip()
+                res = docguard_sysclean.terminate_app_processes(app_name)
+                self._send_json({"ok": True, **res})
+
+            elif path == "/api/sys/memory/trim":
+                res = docguard_sysclean.trim_working_sets()
+                self._send_json({"ok": True, **res})
+
+            elif path == "/api/sys/startup/toggle":
+                name = str(body.get("name", "")).strip()
+                enabled = bool(body.get("enabled", True))
+                res = docguard_sysclean.toggle_startup_item(name, enabled)
+                self._send_json(res)
+
+            elif path == "/api/sys/context-menu/toggle":
+                item = body.get("item")
+                if not isinstance(item, dict):
+                    self._send_json({"ok": False, "error": "无效的右键菜单项"}, status=400)
+                    return
+                enabled = bool(body.get("enabled", True))
+                res = docguard_sysclean.toggle_context_menu_item(item, enabled)
+                self._send_json(res)
+
+            elif path == "/api/sys/network/speedtest":
+                res = docguard_sysclean.run_network_speedtest()
+                self._send_json({"ok": True, "result": res})
+
+            elif path == "/api/sys/network/optimize":
+                action = str(body.get("action", "")).strip()
+                dns_preset = str(body.get("dns_preset", "mixed")).strip()
+                res = docguard_sysclean.optimize_network(action, dns_preset=dns_preset)
+                self._send_json(res)
 
             else:
                 self._send_json({"ok": False, "error": "接口不存在"}, status=404)

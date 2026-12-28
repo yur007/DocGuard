@@ -68,10 +68,13 @@ ERROR_ALREADY_EXISTS = 183
 # Menu command IDs
 ID_OPEN_MAIN = 1001
 ID_OPEN_SEARCH = 1002
+ID_OPEN_SYS = 1007
 ID_RESTART = 1003
 ID_OPEN_LOG = 1004
 ID_TOGGLE_AUTOSTART = 1005
 ID_EXIT = 1006
+
+SW_RESTORE = 9
 
 # Win32 API bindings (64-bit safe)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -181,7 +184,40 @@ def find_app_browser() -> str:
     return ""
 
 
-def open_app_window(url: str = BASE_URL):
+def _focus_existing_window() -> bool:
+    """If a ZhiDang / DocGuard standalone window is already open, restore & focus it instead of spawning duplicates."""
+    found = []
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _cb(hwnd, _lp):
+        if user32.IsWindowVisible(hwnd):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                title = buf.value
+                if "智档" in title or "ZhiDang" in title or "DocGuard" in title:
+                    if "Tray" not in title:
+                        found.append(hwnd)
+                        return False
+        return True
+
+    try:
+        user32.EnumWindows(EnumWindowsProc(_cb), 0)
+        if found:
+            hwnd = found[0]
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            user32.SetForegroundWindow(hwnd)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def open_app_window(url: str = BASE_URL, reuse_existing: bool = True):
+    if reuse_existing and url == BASE_URL and _focus_existing_window():
+        return
     browser = find_app_browser()
     if browser:
         try:
@@ -245,6 +281,7 @@ class DocGuardTrayApp:
         self.log_fp = None
         self.hwnd = None
         self.hicon = None
+        self._last_open_ts = 0.0
         self.wm_taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
         self._wndproc_ref = WNDPROC(self._wndproc)
 
@@ -313,7 +350,7 @@ class DocGuardTrayApp:
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         nid.uCallbackMessage = WM_TRAYICON
         nid.hIcon = self.hicon
-        nid.szTip = "DocGuard 文档整理与语义检索（点击打开）"
+        nid.szTip = "智档 ZhiDang · 本地文档管家与系统瘦身（单击打开）"
         shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
 
     def _remove_tray_icon(self):
@@ -326,14 +363,15 @@ class DocGuardTrayApp:
     def _show_context_menu(self):
         menu = user32.CreatePopupMenu()
         auto_flag = MF_STRING | (MF_CHECKED if is_autostart_enabled() else MF_UNCHECKED)
-        user32.AppendMenuW(menu, MF_STRING, ID_OPEN_MAIN, "打开 DocGuard 控制台")
+        user32.AppendMenuW(menu, MF_STRING, ID_OPEN_MAIN, "打开 智档 ZhiDang 控制台")
         user32.AppendMenuW(menu, MF_STRING, ID_OPEN_SEARCH, "打开本地语义检索")
+        user32.AppendMenuW(menu, MF_STRING, ID_OPEN_SYS, "打开系统瘦身与维护")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_STRING, ID_RESTART, "重启后台服务（重载代码）")
         user32.AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, "查看运行日志 (console.log)")
         user32.AppendMenuW(menu, auto_flag, ID_TOGGLE_AUTOSTART, "开机自动启动（静默驻留）")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
-        user32.AppendMenuW(menu, MF_STRING, ID_EXIT, "退出 DocGuard")
+        user32.AppendMenuW(menu, MF_STRING, ID_EXIT, "退出 智档 ZhiDang")
 
         pt = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(pt))
@@ -347,10 +385,17 @@ class DocGuardTrayApp:
             return 0
         if msg == WM_TRAYICON:
             ev = lparam & 0xFFFF
-            if ev in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):
+            if ev == WM_LBUTTONUP:
+                now = time.monotonic()
+                if now - self._last_open_ts < 1.5:
+                    return 0
+                self._last_open_ts = now
                 if not is_port_open(PORT):
                     self.start_backend()
-                open_app_window(BASE_URL)
+                open_app_window(BASE_URL, reuse_existing=True)
+            elif ev == WM_LBUTTONDBLCLK:
+                # Ignore double-click event because WM_LBUTTONUP already opened/focused the window
+                self._last_open_ts = time.monotonic()
             elif ev == WM_RBUTTONUP:
                 self._show_context_menu()
             return 0
@@ -359,11 +404,15 @@ class DocGuardTrayApp:
             if cmd == ID_OPEN_MAIN:
                 if not is_port_open(PORT):
                     self.start_backend()
-                open_app_window(BASE_URL)
+                open_app_window(BASE_URL, reuse_existing=True)
             elif cmd == ID_OPEN_SEARCH:
                 if not is_port_open(PORT):
                     self.start_backend()
-                open_app_window(f"{BASE_URL}/#search")
+                open_app_window(f"{BASE_URL}/#search", reuse_existing=False)
+            elif cmd == ID_OPEN_SYS:
+                if not is_port_open(PORT):
+                    self.start_backend()
+                open_app_window(f"{BASE_URL}/#sys", reuse_existing=False)
             elif cmd == ID_RESTART:
                 self.start_backend()
             elif cmd == ID_OPEN_LOG:

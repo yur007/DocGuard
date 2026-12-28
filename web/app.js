@@ -107,6 +107,8 @@
       loadHistory();
     } else if (tab === "search") {
       loadSearchStatus();
+    } else if (tab === "empty" && typeof window.onSysCleanTabActivated === "function") {
+      window.onSysCleanTabActivated();
     }
   }
 
@@ -135,12 +137,16 @@
   async function init() {
     bindEvents();
     const initialHash = (window.location.hash || "").replace(/^#/, "").trim();
-    if (["scan", "search", "empty", "config", "history"].includes(initialHash)) {
+    if (initialHash === "sys") {
+      switchTab("empty");
+    } else if (["scan", "search", "empty", "config", "history"].includes(initialHash)) {
       switchTab(initialHash);
     }
     window.addEventListener("hashchange", () => {
       const h = (window.location.hash || "").replace(/^#/, "").trim();
-      if (["scan", "search", "empty", "config", "history"].includes(h)) {
+      if (h === "sys") {
+        switchTab("empty");
+      } else if (["scan", "search", "empty", "config", "history"].includes(h)) {
         switchTab(h);
       }
     });

@@ -33,6 +33,7 @@ CORE_FILES = [
     "docsearch_engine.py",
     "docguard_obsidian.py",
     "docguard_extract.py",
+    "docguard_sysclean.py",
     "compact_fts.py",
     "docguard_tray.pyw",
 ]
