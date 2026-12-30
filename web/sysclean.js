@@ -296,28 +296,42 @@
   // ---------------- 3. Startup Items Manager ----------------
   function renderStartupItems() {
     const tbody = $("#sysStartupTableBody");
-    if (!sysState.startupItems.length) {
-      tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">未检测到开机自启项。</td></tr>`;
+    const kw = ($("#filterSysStartupKw")?.value || "").trim().toLowerCase();
+    const scope = $("#filterSysStartupScope")?.value || "all";
+    const list = sysState.startupItems.filter((it) => {
+      if (scope !== "all" && it.scope !== scope) return false;
+      if (kw && !`${it.name} ${it.command} ${it.scope_label}`.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">未检测到匹配的开机自启项。</td></tr>`;
       return;
     }
-    tbody.innerHTML = sysState.startupItems
+    tbody.innerHTML = list
       .map((it) => {
+        const idx = sysState.startupItems.indexOf(it);
         const selfTag = it.is_self ? ` <span class="sys-badge sys-badge-ok">自家工具</span>` : "";
+        const customTag = it.is_custom ? ` <span class="sys-badge sys-badge-warn">手工添加</span>` : "";
         const statusBadge = it.enabled
           ? `<span class="sys-badge sys-badge-ok">已启用</span>`
-          : `<span class="sys-badge sys-badge-muted">已禁用（有备份）</span>`;
-        let actionHtml = `<span class="sys-badge sys-badge-muted">系统只读</span>`;
+          : `<span class="sys-badge sys-badge-muted">已禁用（防复活锁）</span>`;
+        const uacTip = it.needs_admin ? " (UAC)" : "";
+        let actionHtml = `<span class="sys-badge sys-badge-muted">只读</span>`;
         if (it.can_toggle) {
-          actionHtml = it.enabled
-            ? `<button class="btn btn-sm" data-sys-startup-toggle="${esc(it.name)}" data-enable="0">禁用自启</button>`
-            : `<button class="btn btn-sm btn-primary" data-sys-startup-toggle="${esc(it.name)}" data-enable="1">一键恢复</button>`;
+          const toggleBtn = it.enabled
+            ? `<button class="btn btn-sm" data-sys-startup-idx="${idx}" data-enable="0">禁用自启${uacTip}</button>`
+            : `<button class="btn btn-sm btn-primary" data-sys-startup-idx="${idx}" data-enable="1">一键恢复${uacTip}</button>`;
+          const delBtn = it.can_delete
+            ? ` <button class="btn btn-sm" data-sys-startup-del="${esc(it.name)}" title="彻底移除该自启条目">移除</button>`
+            : "";
+          actionHtml = toggleBtn + delBtn;
         }
         return `
           <tr>
-            <td><strong>${esc(it.name)}</strong>${selfTag}</td>
+            <td><strong>${esc(it.name)}</strong>${selfTag}${customTag}</td>
             <td><div>${statusBadge}</div><div class="sys-path-sample">${esc(it.scope_label)}</div></td>
             <td style="word-break:break-all;font-size:12.5px;color:var(--text-muted);">${esc(it.command)}</td>
-            <td style="text-align:center;">${actionHtml}</td>
+            <td style="text-align:center;white-space:nowrap;">${actionHtml}</td>
           </tr>
         `;
       })
@@ -327,6 +341,7 @@
   async function loadStartupItems() {
     const btn = $("#btnSysRefreshStartup");
     btn.disabled = true;
+    btn.textContent = "刷新中...";
     try {
       const res = await api("/api/sys/startup");
       sysState.startupItems = res.items || [];
@@ -335,6 +350,58 @@
       showToast(`读取开机自启失败：${err.message}`, "error");
     } finally {
       btn.disabled = false;
+      btn.textContent = "刷新自启列表";
+    }
+  }
+
+  function openAddStartupModal() {
+    $("#addStartupPath").value = "";
+    $("#addStartupName").value = "";
+    $("#addStartupArgs").value = "";
+    $("#addStartupModal").hidden = false;
+  }
+
+  async function pickStartupExecutable() {
+    const btn = $("#btnPickStartupExe");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/pick-file", "POST", {});
+      if (res.path) {
+        $("#addStartupPath").value = res.path;
+        if (!$("#addStartupName").value.trim()) {
+          const base = res.path.split(/[\\/]/).pop() || "";
+          $("#addStartupName").value = base.replace(/\.[^.]+$/, "");
+        }
+      }
+    } catch (err) {
+      showToast(`打开文件选择器失败：${err.message}`, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function confirmAddStartup() {
+    const exePath = $("#addStartupPath").value.trim();
+    const name = $("#addStartupName").value.trim();
+    const args = $("#addStartupArgs").value.trim();
+    if (!exePath) {
+      showToast("请先选择或粘贴程序文件路径", "error");
+      return;
+    }
+    const btn = $("#btnConfirmAddStartup");
+    btn.disabled = true;
+    btn.textContent = "添加中...";
+    try {
+      const res = await api("/api/sys/startup/add", "POST", { name, path: exePath, args });
+      sysState.startupItems = res.items || [];
+      renderStartupItems();
+      $("#addStartupModal").hidden = true;
+      showToast(res.message || "已添加到开机自启", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "确认添加为开机自启";
     }
   }
 
@@ -560,6 +627,17 @@
     $("#filterSysProcKw").addEventListener("input", renderProcesses);
 
     $("#btnSysRefreshStartup").addEventListener("click", loadStartupItems);
+    $("#filterSysStartupKw")?.addEventListener("input", renderStartupItems);
+    $("#filterSysStartupScope")?.addEventListener("change", renderStartupItems);
+    $("#btnSysOpenAddStartup")?.addEventListener("click", openAddStartupModal);
+    $("#btnPickStartupExe")?.addEventListener("click", pickStartupExecutable);
+    $("#btnCancelAddStartup")?.addEventListener("click", () => {
+      $("#addStartupModal").hidden = true;
+    });
+    $("#btnConfirmAddStartup")?.addEventListener("click", confirmAddStartup);
+    $("#addStartupModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "addStartupModal") $("#addStartupModal").hidden = true;
+    });
 
     $("#btnSysRefreshCtx").addEventListener("click", loadContextMenuItems);
     $("#filterSysCtxKw").addEventListener("input", renderContextMenuItems);
@@ -609,19 +687,38 @@
         return;
       }
 
-      const stBtn = e.target.closest("[data-sys-startup-toggle]");
+      const stBtn = e.target.closest("[data-sys-startup-idx]");
       if (stBtn) {
-        const name = stBtn.dataset.sysStartupToggle;
+        const idx = Number(stBtn.dataset.sysStartupIdx);
+        const item = sysState.startupItems[idx];
+        if (!item) return;
         const enable = stBtn.dataset.enable === "1";
         stBtn.disabled = true;
         try {
-          const res = await api("/api/sys/startup/toggle", "POST", { name, enabled: enable });
+          const res = await api("/api/sys/startup/toggle", "POST", { item, enabled: enable });
           sysState.startupItems = res.items || [];
           renderStartupItems();
           showToast(res.message || "已更新开机自启设置", "success");
         } catch (err) {
           showToast(err.message, "error");
           stBtn.disabled = false;
+        }
+        return;
+      }
+
+      const delStBtn = e.target.closest("[data-sys-startup-del]");
+      if (delStBtn) {
+        const name = delStBtn.dataset.sysStartupDel;
+        if (!window.confirm(`确认彻底移除开机自启项「${name}」吗？`)) return;
+        delStBtn.disabled = true;
+        try {
+          const res = await api("/api/sys/startup/delete", "POST", { name });
+          sysState.startupItems = res.items || [];
+          renderStartupItems();
+          showToast(res.message || `已移除 ${name}`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+          delStBtn.disabled = false;
         }
         return;
       }

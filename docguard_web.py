@@ -268,6 +268,47 @@ def pick_folder_dialog(initial_dir: str = "") -> str:
     return selected
 
 
+def pick_file_dialog(initial_dir: str = "") -> str:
+    """Open native Windows file picker for selecting executable/script to add to startup."""
+    code = (
+        "import json, sys, tkinter as tk\n"
+        "from tkinter import filedialog\n"
+        "root = tk.Tk()\n"
+        "root.withdraw()\n"
+        "root.attributes('-topmost', True)\n"
+        "init = json.loads(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else None\n"
+        "fp = filedialog.askopenfilename(\n"
+        "    title='选择要设为开机自启的程序或脚本',\n"
+        "    initialdir=init or None,\n"
+        "    filetypes=[('可执行程序与脚本', '*.exe;*.bat;*.cmd;*.pyw;*.lnk'), ('所有文件', '*.*')],\n"
+        ")\n"
+        "root.destroy()\n"
+        "print(json.dumps(fp or '', ensure_ascii=True))\n"
+    )
+    init_arg = initial_dir if (initial_dir and Path(initial_dir).exists()) else ""
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    proc = subprocess.run(
+        [sys.executable, "-c", code, json.dumps(init_arg, ensure_ascii=True)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=180,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "无法打开系统文件选择窗口")
+    raw_out = proc.stdout.strip()
+    if not raw_out:
+        return ""
+    selected = json.loads(raw_out.splitlines()[-1])
+    if selected:
+        selected = str(Path(selected))
+    return selected
+
+
 def reveal_in_explorer(raw_path: str) -> None:
     p = Path(raw_path)
     if not p.exists():
@@ -796,10 +837,28 @@ class DocGuardHandler(BaseHTTPRequestHandler):
                 res = docguard_sysclean.trim_working_sets()
                 self._send_json({"ok": True, **res})
 
+            elif path == "/api/pick-file":
+                initial = str(body.get("initial_dir", "")).strip()
+                picked = pick_file_dialog(initial)
+                self._send_json({"ok": True, "path": picked})
+
             elif path == "/api/sys/startup/toggle":
+                item = body.get("item")
                 name = str(body.get("name", "")).strip()
                 enabled = bool(body.get("enabled", True))
-                res = docguard_sysclean.toggle_startup_item(name, enabled)
+                res = docguard_sysclean.toggle_startup_item(item if isinstance(item, dict) else name, enabled)
+                self._send_json(res)
+
+            elif path == "/api/sys/startup/add":
+                name = str(body.get("name", "")).strip()
+                exe_path = str(body.get("path", "")).strip()
+                args = str(body.get("args", "")).strip()
+                res = docguard_sysclean.add_startup_item(name, exe_path, args)
+                self._send_json(res)
+
+            elif path == "/api/sys/startup/delete":
+                name = str(body.get("name", "")).strip()
+                res = docguard_sysclean.delete_startup_item(name)
                 self._send_json(res)
 
             elif path == "/api/sys/context-menu/toggle":

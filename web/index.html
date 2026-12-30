@@ -456,17 +456,32 @@
         <!-- SUBVIEW 3: STARTUP MANAGER -->
         <div id="sysview-startup" class="sysview-body" hidden>
           <div class="t1-toolbar">
-            <span class="bulk-info" id="sysStartupSummaryText">管理当前用户开机自启项；禁用时自动备份原启动路径至 logs/，随时可一键恢复。</span>
-            <button class="btn" id="btnSysRefreshStartup">刷新自启列表</button>
+            <div class="filter-controls" style="flex:1;">
+              <input type="search" id="filterSysStartupKw" class="input search-input" placeholder="搜索自启程序名或启动路径（如 Clash、WPS、Gemini）...">
+              <select id="filterSysStartupScope" class="select" aria-label="按自启来源筛选">
+                <option value="all">全部自启来源</option>
+                <option value="user">仅当前用户注册表</option>
+                <option value="task">仅登录计划任务</option>
+                <option value="folder">仅启动文件夹</option>
+                <option value="system">仅系统全局注册表</option>
+              </select>
+            </div>
+            <div class="action-group">
+              <button class="btn" id="btnSysRefreshStartup">刷新自启列表</button>
+              <button class="btn btn-primary" id="btnSysOpenAddStartup">+ 添加开机自启程序</button>
+            </div>
+          </div>
+          <div class="banner banner-info" style="margin-bottom:12px;">
+            <div class="banner-body">已全面覆盖<strong>注册表、启动文件夹与登录触发计划任务</strong>；禁用采用与 Win11 任务管理器同源的 <code>StartupApproved</code> 系统级禁用锁，软件重写注册表也无法自启复活。若关机前未退出的软件开机仍自动恢复，请在 Win11「设置 → 账户 → 登录选项」关闭「自动保存我可重启的应用」。</div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
                   <th style="width:210px;">自启项名称</th>
-                  <th style="width:130px;">范围与状态</th>
+                  <th style="width:155px;">来源与状态</th>
                   <th>启动命令路径</th>
-                  <th style="width:120px;text-align:center;">操作</th>
+                  <th style="width:150px;text-align:center;">操作</th>
                 </tr>
               </thead>
               <tbody id="sysStartupTableBody">
@@ -926,6 +941,33 @@
       <div class="modal-actions">
         <button class="btn" id="btnCloseExtract">关闭</button>
         <button class="btn btn-primary" id="btnSaveExtractObsidian">写入 Obsidian 会议纪要</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Startup Program Modal -->
+  <div id="addStartupModal" class="modal-backdrop" hidden>
+    <div class="modal" style="max-width:540px;" role="dialog" aria-modal="true" aria-labelledby="addStartupModalTitle">
+      <h2 id="addStartupModalTitle">添加开机自启程序</h2>
+      <p class="modal-desc">选择任意绿色软件、程序或脚本（<code>.exe</code> / <code>.bat</code> / <code>.pyw</code> / <code>.lnk</code>），写入当前用户启动项，无需管理员权限，随时可一键禁用或移除。</p>
+      <div class="form-row">
+        <label for="addStartupPath">程序文件路径</label>
+        <div class="inline-add">
+          <input type="text" id="addStartupPath" class="input" placeholder="点击右侧「浏览程序」选择 .exe / .bat / .pyw 文件">
+          <button class="btn btn-sm" id="btnPickStartupExe" type="button">浏览程序</button>
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:10px;">
+        <label for="addStartupName">自启项名称</label>
+        <input type="text" id="addStartupName" class="input" style="width:100%;" placeholder="例如：Clash Verge、绿色截图工具">
+      </div>
+      <div class="form-row" style="margin-top:10px;margin-bottom:18px;">
+        <label for="addStartupArgs">启动参数（可选，大多数软件留空即可）</label>
+        <input type="text" id="addStartupArgs" class="input" style="width:100%;" placeholder="例如：--silent 或 --minimized">
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="btnCancelAddStartup" type="button">取消</button>
+        <button class="btn btn-primary" id="btnConfirmAddStartup" type="button">确认添加为开机自启</button>
       </div>
     </div>
   </div>

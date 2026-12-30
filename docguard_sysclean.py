@@ -20,6 +20,7 @@ import re
 import shutil
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -945,10 +946,94 @@ def trim_working_sets() -> dict:
 
 
 # =====================================================================
-# 4. STARTUP ITEMS MANAGER (HKCU + REVERSIBLE BACKUP)
+# 4. STARTUP ITEMS MANAGER (4 SOURCES + StartupApproved ANTI-RESURRECTION + ADD/REMOVE)
 # =====================================================================
 HKCU_RUN_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 HKLM_RUN_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+HKLM_RUN32_SUBKEY = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
+STARTUP_APPROVED_RUN = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+STARTUP_APPROVED_RUN32 = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"
+STARTUP_APPROVED_FOLDER = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+
+
+def _windows_filetime_now() -> int:
+    # 100-nanosecond intervals since 1601-01-01 UTC
+    return int((time.time() + 11644473600) * 10_000_000)
+
+
+def _make_approved_bytes(enabled: bool) -> bytes:
+    if enabled:
+        return b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    return b"\x03\x00\x00\x00" + struct.pack("<Q", _windows_filetime_now())
+
+
+def _read_approved_map(hive, subkey: str) -> dict:
+    """Return {name_lower: is_enabled_bool} from Explorer\\StartupApproved\\*."""
+    out = {}
+    if winreg is None:
+        return out
+    try:
+        with winreg.OpenKey(hive, subkey, 0, winreg.KEY_READ) as k:
+            idx = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(k, idx)
+                    idx += 1
+                    if isinstance(val, (bytes, bytearray)) and len(val) >= 1:
+                        # Even first byte (0x02, 0x06, 0x00) = Enabled; odd (0x03, 0x01, 0x07) = Disabled
+                        out[name.lower()] = (val[0] % 2) == 0
+                except OSError:
+                    break
+    except OSError:
+        pass
+    return out
+
+
+def _set_hkcu_approved(subkey: str, name: str, enabled: bool) -> None:
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, subkey) as k:
+        winreg.SetValueEx(k, name, 0, winreg.REG_BINARY, _make_approved_bytes(enabled))
+
+
+def _list_logon_scheduled_tasks() -> list:
+    """Enumerate non-Microsoft logon/boot scheduled tasks (both Ready and Disabled)."""
+    ps = (
+        "$ErrorActionPreference='SilentlyContinue'; "
+        "$tasks = Get-ScheduledTask | Where-Object { "
+        "  $_.TaskPath -notlike '\\Microsoft\\*' -and "
+        "  ($_.Triggers | Where-Object { $_.CimClass.CimClassName -match 'Logon|Boot' }) "
+        "}; "
+        "$out = @(); "
+        "foreach ($t in $tasks) { "
+        "  $exec = ($t.Actions | ForEach-Object { ($_.Execute + ' ' + $_.Arguments).Trim() }) -join '; '; "
+        "  if (-not $exec -or $exec -match '^by user disabled$') { continue }; "
+        "  $out += [PSCustomObject]@{ "
+        "    name = [string]$t.TaskName; "
+        "    task_path = [string]$t.TaskPath; "
+        "    state = [string]$t.State; "
+        "    command = [string]$exec "
+        "  } "
+        "}; "
+        "$out | ConvertTo-Json -Compress"
+    )
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            creationflags=CREATE_NO_WINDOW,
+            timeout=10,
+        )
+        raw = (r.stdout or "").strip()
+        if not raw:
+            return []
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            parsed = [parsed]
+        return parsed if isinstance(parsed, list) else []
+    except Exception:
+        return []
 
 
 def list_startup_items() -> dict:
@@ -957,9 +1042,15 @@ def list_startup_items() -> dict:
     backup = _load_json_safe(STARTUP_BACKUP_PATH, {})
     if not isinstance(backup, dict):
         backup = {}
+    custom_added = set(backup.get("_custom_added", [])) if isinstance(backup.get("_custom_added"), list) else set()
 
     if winreg is not None:
-        # Active HKCU startup items
+        hkcu_approved = _read_approved_map(winreg.HKEY_CURRENT_USER, STARTUP_APPROVED_RUN)
+        folder_approved = _read_approved_map(winreg.HKEY_CURRENT_USER, STARTUP_APPROVED_FOLDER)
+        hklm_approved = _read_approved_map(winreg.HKEY_LOCAL_MACHINE, STARTUP_APPROVED_RUN)
+        hklm32_approved = _read_approved_map(winreg.HKEY_LOCAL_MACHINE, STARTUP_APPROVED_RUN32)
+
+        # 1. HKCU\...\Run (merged with official StartupApproved\Run state)
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_READ) as key:
                 idx = 0
@@ -967,16 +1058,23 @@ def list_startup_items() -> dict:
                     try:
                         name, val, _ = winreg.EnumValue(key, idx)
                         idx += 1
-                        seen_hkcu.add(name)
+                        seen_hkcu.add(name.lower())
+                        is_enabled = hkcu_approved.get(name.lower(), True)
                         items.append(
                             {
+                                "id": f"hkcu_run|{name}",
+                                "kind": "hkcu_run",
                                 "name": name,
                                 "command": str(val),
+                                "task_path": "",
                                 "scope": "user",
-                                "scope_label": "当前用户",
-                                "enabled": True,
+                                "scope_label": "当前用户 · 注册表",
+                                "enabled": is_enabled,
                                 "can_toggle": True,
+                                "can_delete": name in custom_added,
+                                "needs_admin": False,
                                 "is_self": name == "DocGuardDesktopTray",
+                                "is_custom": name in custom_added,
                             }
                         )
                     except OSError:
@@ -984,55 +1082,137 @@ def list_startup_items() -> dict:
         except OSError:
             pass
 
-        # Previously disabled HKCU startup items (from our backup so user can 1-click restore)
+        # Legacy backup entries previously deleted from HKCU\Run (keep 1-click restorable)
         for name, info in backup.items():
-            if name in seen_hkcu:
+            if name.startswith("_") or name.lower() in seen_hkcu:
                 continue
             cmd = info.get("command", "") if isinstance(info, dict) else str(info)
             items.append(
                 {
+                    "id": f"hkcu_run|{name}",
+                    "kind": "hkcu_run",
                     "name": name,
                     "command": cmd,
+                    "task_path": "",
                     "scope": "user",
-                    "scope_label": "当前用户（已备份）",
+                    "scope_label": "当前用户 · 注册表（已备份）",
                     "enabled": False,
                     "can_toggle": True,
+                    "can_delete": True,
+                    "needs_admin": False,
                     "is_self": name == "DocGuardDesktopTray",
+                    "is_custom": name in custom_added,
                 }
             )
 
-        # HKLM read-only reference
-        try:
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, HKLM_RUN_SUBKEY, 0, winreg.KEY_READ) as key:
-                idx = 0
-                while True:
-                    try:
-                        name, val, _ = winreg.EnumValue(key, idx)
-                        idx += 1
-                        items.append(
-                            {
-                                "name": name,
-                                "command": str(val),
-                                "scope": "system",
-                                "scope_label": "系统全局（只读）",
-                                "enabled": True,
-                                "can_toggle": False,
-                                "is_self": False,
-                            }
-                        )
-                    except OSError:
-                        break
-        except OSError:
-            pass
+        # 2. Startup Folder (%APPDATA%\...\Startup)
+        startup_dir = Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs\Startup"
+        if startup_dir.exists():
+            for f in sorted(startup_dir.iterdir()):
+                if not f.is_file() or f.name.lower() == "desktop.ini":
+                    continue
+                is_enabled = folder_approved.get(f.name.lower(), True)
+                items.append(
+                    {
+                        "id": f"startup_folder|{f.name}",
+                        "kind": "startup_folder",
+                        "name": f.stem,
+                        "file_name": f.name,
+                        "command": str(f),
+                        "task_path": "",
+                        "scope": "folder",
+                        "scope_label": "启动文件夹",
+                        "enabled": is_enabled,
+                        "can_toggle": True,
+                        "can_delete": False,
+                        "needs_admin": False,
+                        "is_self": False,
+                        "is_custom": False,
+                    }
+                )
 
-    items.sort(key=lambda x: (0 if x["scope"] == "user" else 1, 0 if x["enabled"] else 1, x["name"].lower()))
+        # 3. Non-Microsoft Logon/Boot Scheduled Tasks
+        for t in _list_logon_scheduled_tasks():
+            tname = str(t.get("name", "")).strip()
+            tpath = str(t.get("task_path", "\\")).strip() or "\\"
+            state = str(t.get("state", "")).strip()
+            cmd = str(t.get("command", "")).strip()
+            if not tname:
+                continue
+            is_enabled = state.lower() != "disabled"
+            items.append(
+                {
+                    "id": f"scheduled_task|{tpath}{tname}",
+                    "kind": "scheduled_task",
+                    "name": tname,
+                    "command": cmd,
+                    "task_path": tpath,
+                    "scope": "task",
+                    "scope_label": "计划任务 · 登录自启",
+                    "enabled": is_enabled,
+                    "can_toggle": True,
+                    "can_delete": False,
+                    "needs_admin": False,
+                    "is_self": False,
+                    "is_custom": False,
+                }
+            )
+
+        # 4. HKLM\...\Run (64-bit & 32-bit, UAC-assisted toggle via StartupApproved)
+        for kind, subkey, app_map, label in (
+            ("hklm_run", HKLM_RUN_SUBKEY, hklm_approved, "系统全局 · 注册表"),
+            ("hklm_run32", HKLM_RUN32_SUBKEY, hklm32_approved, "系统全局(32位)"),
+        ):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey, 0, winreg.KEY_READ) as key:
+                    idx = 0
+                    while True:
+                        try:
+                            name, val, _ = winreg.EnumValue(key, idx)
+                            idx += 1
+                            is_enabled = app_map.get(name.lower(), True)
+                            items.append(
+                                {
+                                    "id": f"{kind}|{name}",
+                                    "kind": kind,
+                                    "name": name,
+                                    "command": str(val),
+                                    "task_path": "",
+                                    "scope": "system",
+                                    "scope_label": label,
+                                    "enabled": is_enabled,
+                                    "can_toggle": True,
+                                    "can_delete": False,
+                                    "needs_admin": True,
+                                    "is_self": False,
+                                    "is_custom": False,
+                                }
+                            )
+                        except OSError:
+                            break
+            except OSError:
+                pass
+
+    order = {"user": 0, "folder": 1, "task": 2, "system": 3}
+    items.sort(key=lambda x: (order.get(x["scope"], 9), 0 if x["enabled"] else 1, x["name"].lower()))
     return {"items": items}
 
 
-def toggle_startup_item(name: str, enabled: bool) -> dict:
+def toggle_startup_item(item_or_name, enabled: bool) -> dict:
     if winreg is None:
         raise RuntimeError("当前平台不支持 Windows 注册表操作。")
-    name = (name or "").strip()
+
+    if isinstance(item_or_name, dict):
+        kind = str(item_or_name.get("kind", "hkcu_run")).strip()
+        name = str(item_or_name.get("name", "")).strip()
+        file_name = str(item_or_name.get("file_name", "")).strip()
+        task_path = str(item_or_name.get("task_path", "\\")).strip() or "\\"
+    else:
+        kind = "hkcu_run"
+        name = str(item_or_name or "").strip()
+        file_name = ""
+        task_path = "\\"
+
     if not name:
         raise ValueError("开机启动项名称不能为空。")
 
@@ -1040,30 +1220,163 @@ def toggle_startup_item(name: str, enabled: bool) -> dict:
     if not isinstance(backup, dict):
         backup = {}
 
-    if not enabled:
-        # Read current value first and save backup before deleting
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+    if kind == "hkcu_run":
+        if not enabled:
+            # Official Task Manager anti-resurrection lock: write 03 to StartupApproved\Run
+            # Keep the value in HKCU\Run (or if missing, still write lock) so even if app re-writes Run, Windows blocks it!
             try:
-                val, _ = winreg.QueryValueEx(key, name)
-            except FileNotFoundError:
-                raise ValueError(f"未找到启用的启动项：{name}")
-            backup[name] = {
-                "command": str(val),
-                "disabled_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_READ) as key:
+                    val, _ = winreg.QueryValueEx(key, name)
+                    backup[name] = {
+                        "command": str(val),
+                        "disabled_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                    _save_json_safe(STARTUP_BACKUP_PATH, backup)
+            except OSError:
+                pass
+            _set_hkcu_approved(STARTUP_APPROVED_RUN, name, False)
+            return {
+                "ok": True,
+                "message": f"已为「{name}」写入系统级禁用锁（StartupApproved），软件重写注册表也无法自启复活。",
+                **list_startup_items(),
             }
+        else:
+            # Ensure Run value exists (restore from legacy backup if previously deleted)
+            has_run = False
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_READ) as key:
+                    winreg.QueryValueEx(key, name)
+                    has_run = True
+            except OSError:
+                pass
+            if not has_run:
+                info = backup.get(name)
+                if not info:
+                    raise ValueError(f"未找到「{name}」的还原备份。")
+                cmd = info.get("command", "") if isinstance(info, dict) else str(info)
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_SET_VALUE) as key:
+                    winreg.SetValueEx(key, name, 0, winreg.REG_SZ, cmd)
+            _set_hkcu_approved(STARTUP_APPROVED_RUN, name, True)
+            backup.pop(name, None)
             _save_json_safe(STARTUP_BACKUP_PATH, backup)
-            winreg.DeleteValue(key, name)
-        return {"ok": True, "message": f"已禁用开机自启「{name}」（原配置已自动备份，可随时恢复）", **list_startup_items()}
+            return {"ok": True, "message": f"已恢复开机自启「{name}」", **list_startup_items()}
+
+    if kind == "startup_folder":
+        target_fn = file_name or name
+        _set_hkcu_approved(STARTUP_APPROVED_FOLDER, target_fn, enabled)
+        msg = f"已恢复启动文件夹项「{name}」" if enabled else f"已禁用启动文件夹项「{name}」（不删除原快捷方式，随时可恢复）"
+        return {"ok": True, "message": msg, **list_startup_items()}
+
+    if kind == "scheduled_task":
+        safe_name = name.replace("'", "''")
+        safe_path = task_path.replace("'", "''")
+        cmdlet = "Enable-ScheduledTask" if enabled else "Disable-ScheduledTask"
+        ps = f"{cmdlet} -TaskName '{safe_name}' -TaskPath '{safe_path}' -ErrorAction Stop | Out-Null"
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            creationflags=CREATE_NO_WINDOW,
+            timeout=15,
+        )
+        if r.returncode != 0:
+            # Automatically elevate via UAC for admin-owned tasks (e.g. Clash Verge)
+            ok, err = _run_elevated_powershell(ps)
+            if not ok:
+                raise RuntimeError(f"修改计划任务「{name}」需要管理员确认：{err}")
+        msg = f"已启用登录计划任务「{name}」" if enabled else f"已禁用登录计划任务「{name}」（下次开机不再自动拉起）"
+        return {"ok": True, "message": msg, **list_startup_items()}
+
+    if kind in ("hklm_run", "hklm_run32"):
+        sub = STARTUP_APPROVED_RUN if kind == "hklm_run" else STARTUP_APPROVED_RUN32
+        hex_str = _make_approved_bytes(enabled).hex()
+        safe_reg = f"HKLM\\{sub}".replace("'", "''")
+        safe_name = name.replace("'", "''")
+        ps = f"reg.exe add '{safe_reg}' /v '{safe_name}' /t REG_BINARY /d {hex_str} /f"
+        ok, err = _run_elevated_powershell(ps)
+        if not ok:
+            raise RuntimeError(f"修改系统全局自启项需要管理员确认：{err}")
+        msg = f"已恢复系统全局自启「{name}」" if enabled else f"已禁用系统全局自启「{name}」（StartupApproved 禁用锁）"
+        return {"ok": True, "message": msg, **list_startup_items()}
+
+    raise ValueError(f"不支持的开机自启来源类型：{kind}")
+
+
+def add_startup_item(name: str, exe_path: str, args: str = "") -> dict:
+    """Manually add a user-selected program (.exe/.bat/.cmd/.pyw/.lnk) to HKCU startup."""
+    if winreg is None:
+        raise RuntimeError("当前平台不支持 Windows 注册表操作。")
+    raw_path = (exe_path or "").strip().strip('"')
+    if not raw_path:
+        raise ValueError("请选择要设为开机自启的程序路径。")
+    p = Path(raw_path)
+    if not p.exists() or not p.is_file():
+        raise ValueError(f"文件不存在：{raw_path}")
+
+    clean_name = re.sub(r'[\\/:*?"<>|]+', "_", (name or "").strip()) or p.stem
+    extra_args = (args or "").strip()
+
+    ext = p.suffix.lower()
+    if ext == ".pyw":
+        py_exe = Path(sys.executable)
+        pyw = py_exe.with_name("pythonw.exe")
+        runner = str(pyw if pyw.exists() else py_exe)
+        cmd = f'"{runner}" "{p.resolve()}"'
+    elif ext == ".py":
+        cmd = f'"{sys.executable}" "{p.resolve()}"'
     else:
-        info = backup.get(name)
-        if not info:
-            raise ValueError(f"未找到「{name}」的还原备份。")
-        cmd = info.get("command", "") if isinstance(info, dict) else str(info)
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_SET_VALUE) as key:
-            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, cmd)
+        cmd = f'"{p.resolve()}"'
+    if extra_args:
+        cmd = f"{cmd} {extra_args}"
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, clean_name, 0, winreg.REG_SZ, cmd)
+    _set_hkcu_approved(STARTUP_APPROVED_RUN, clean_name, True)
+
+    backup = _load_json_safe(STARTUP_BACKUP_PATH, {})
+    if not isinstance(backup, dict):
+        backup = {}
+    custom = backup.get("_custom_added", [])
+    if not isinstance(custom, list):
+        custom = []
+    if clean_name not in custom:
+        custom.append(clean_name)
+    backup["_custom_added"] = custom
+    backup.pop(clean_name, None)
+    _save_json_safe(STARTUP_BACKUP_PATH, backup)
+
+    return {
+        "ok": True,
+        "message": f"已添加开机自启程序「{clean_name}」，下次开机将自动启动。",
+        **list_startup_items(),
+    }
+
+
+def delete_startup_item(name: str) -> dict:
+    """Remove a manually added or backed-up HKCU startup item cleanly."""
+    if winreg is None:
+        raise RuntimeError("当前平台不支持 Windows 注册表操作。")
+    name = (name or "").strip()
+    if not name or name == "DocGuardDesktopTray":
+        raise ValueError("不支持移除该受保护自启项。")
+
+    for sub in (HKCU_RUN_SUBKEY, STARTUP_APPROVED_RUN):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub, 0, winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k, name)
+        except OSError:
+            pass
+
+    backup = _load_json_safe(STARTUP_BACKUP_PATH, {})
+    if isinstance(backup, dict):
         backup.pop(name, None)
+        if isinstance(backup.get("_custom_added"), list):
+            backup["_custom_added"] = [x for x in backup["_custom_added"] if x != name]
         _save_json_safe(STARTUP_BACKUP_PATH, backup)
-        return {"ok": True, "message": f"已恢复开机自启「{name}」", **list_startup_items()}
+
+    return {"ok": True, "message": f"已彻底移除开机自启项「{name}」", **list_startup_items()}
 
 
 # =====================================================================
