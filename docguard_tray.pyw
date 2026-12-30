@@ -184,8 +184,29 @@ def find_app_browser() -> str:
     return ""
 
 
+def _get_hwnd_process_name(hwnd) -> str:
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return ""
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(512)
+        size = wintypes.DWORD(512)
+        if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value).lower()
+    except Exception:
+        pass
+    finally:
+        kernel32.CloseHandle(h)
+    return ""
+
+
 def _focus_existing_window() -> bool:
-    """If a ZhiDang / DocGuard standalone window is already open, restore & focus it instead of spawning duplicates."""
+    """Only restore & focus an existing Edge/Chrome window actually displaying the ZhiDang console."""
     found = []
     EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -196,8 +217,10 @@ def _focus_existing_window() -> bool:
                 buf = ctypes.create_unicode_buffer(length + 1)
                 user32.GetWindowTextW(hwnd, buf, length + 1)
                 title = buf.value
-                if "智档" in title or "ZhiDang" in title or "DocGuard" in title:
-                    if "Tray" not in title:
+                # Strictly match browser process + exact ZhiDang console title (never match Antigravity/IDE/Explorer)
+                if "智档 ZhiDang · 本地文档管家" in title or "DocGuard 本地文档安全归档与去重控制台" in title:
+                    proc_name = _get_hwnd_process_name(hwnd)
+                    if proc_name in ("msedge.exe", "chrome.exe"):
                         found.append(hwnd)
                         return False
         return True
