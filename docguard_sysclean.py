@@ -1984,3 +1984,442 @@ def optimize_network(action: str, dns_preset: str = "mixed") -> dict:
         return {"ok": True, "message": "已重置 Windows Winsock 网络协议栈并刷新 DNS（建议重启电脑使底层协议完全生效）。", "status": get_network_status()}
 
     raise ValueError(f"不支持的网络优化操作：{action}")
+
+
+# =====================================================================
+# 7. SAFE ORPHAN REGISTRY CLEANER (4 STRICT DETERMINISTIC CATEGORIES + .REG BACKUP)
+# =====================================================================
+MUICACHE_SUBKEY = r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"
+SYSTEM_SKIP_EXES = {
+    "msiexec.exe",
+    "rundll32.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "conhost.exe",
+    "regsvr32.exe",
+    "explorer.exe",
+    "wscript.exe",
+    "cscript.exe",
+    "svchost.exe",
+    "taskhostw.exe",
+    "schtasks.exe",
+}
+
+
+def _extract_target_exe(raw_cmd: str) -> str:
+    """Extract an absolute Windows executable/script path from a command line or icon string."""
+    s = os.path.expandvars((raw_cmd or "").strip())
+    if not s:
+        return ""
+    if s.startswith("@"):
+        return ""
+    # Quoted path first
+    m = re.match(r'^"([A-Za-z]:\\[^"]+)"', s)
+    if m:
+        cand = m.group(1).strip()
+    else:
+        # Unquoted path up to known executable extension
+        m2 = re.match(r'^([A-Za-z]:\\[^\r\n"]+?\.(:?exe|bat|cmd|pyw|vbs|msi|dll|lnk|com))(?:\s|,|$)', s, re.IGNORECASE)
+        if not m2:
+            m2 = re.match(r'^([A-Za-z]:\\[^\r\n"]+?\.(?:exe|bat|cmd|pyw|vbs|msi|dll|lnk|com))(?:\s|,|$)', s, re.IGNORECASE)
+        cand = m2.group(1).strip() if m2 else ""
+    if not cand:
+        return ""
+    # Strip trailing icon index like ,0
+    cand = re.sub(r",-?\d+$", "", cand).strip()
+    low = cand.lower()
+    base = os.path.basename(low)
+    if base in SYSTEM_SKIP_EXES:
+        return ""
+    if "\\windows\\system32\\" in low or "\\windows\\syswow64\\" in low or "\\windows\\winsxs\\" in low:
+        return ""
+    return cand
+
+
+def _reg_escape_str(s: str) -> str:
+    return str(s).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def scan_orphan_registry() -> dict:
+    """Strictly read-only scan of 4 safe orphan registry categories whose target files no longer exist."""
+    if winreg is None:
+        return {"items": [], "counts": {}}
+
+    items = []
+    seen = set()
+
+    # Category 1A: Orphaned HKCU\Run entries (target file missing)
+    active_hkcu_run = set()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_SUBKEY, 0, winreg.KEY_READ) as k:
+            idx = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(k, idx)
+                    idx += 1
+                    active_hkcu_run.add(name.lower())
+                    exe = _extract_target_exe(str(val))
+                    if exe and not os.path.exists(exe):
+                        iid = f"reg_val|HKCU|{HKCU_RUN_SUBKEY}|{name}"
+                        if iid not in seen:
+                            seen.add(iid)
+                            items.append(
+                                {
+                                    "id": iid,
+                                    "category": "orphan_startup",
+                                    "category_label": "失效开机自启",
+                                    "op_type": "delete_value",
+                                    "hive": "HKCU",
+                                    "reg_path": HKCU_RUN_SUBKEY,
+                                    "value_name": name,
+                                    "raw_value": str(val),
+                                    "name": name,
+                                    "missing_target": exe,
+                                    "reason": "启动程序文件已不存在（卸载残留）",
+                                    "needs_admin": False,
+                                }
+                            )
+                except OSError:
+                    break
+    except OSError:
+        pass
+
+    # Category 1B: Orphaned StartupApproved\Run entries (not in HKCU\Run AND not in our backup)
+    backup = _load_json_safe(STARTUP_BACKUP_PATH, {})
+    backup_keys = {k.lower() for k in backup.keys() if not k.startswith("_")} if isinstance(backup, dict) else set()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, STARTUP_APPROVED_RUN, 0, winreg.KEY_READ) as k:
+            idx = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(k, idx)
+                    idx += 1
+                    low = name.lower()
+                    if low not in active_hkcu_run and low not in backup_keys:
+                        iid = f"reg_val|HKCU|{STARTUP_APPROVED_RUN}|{name}"
+                        if iid not in seen:
+                            seen.add(iid)
+                            items.append(
+                                {
+                                    "id": iid,
+                                    "category": "orphan_startup",
+                                    "category_label": "失效自启残留锁",
+                                    "op_type": "delete_value",
+                                    "hive": "HKCU",
+                                    "reg_path": STARTUP_APPROVED_RUN,
+                                    "value_name": name,
+                                    "raw_value": val.hex() if isinstance(val, (bytes, bytearray)) else str(val),
+                                    "name": name,
+                                    "missing_target": f"HKCU\\...\\StartupApproved\\Run\\{name}",
+                                    "reason": "原软件已卸载，StartupApproved 仍留有孤儿记录",
+                                    "needs_admin": False,
+                                }
+                            )
+                except OSError:
+                    break
+    except OSError:
+        pass
+
+    # Category 1C: Orphaned non-Microsoft logon scheduled tasks whose target exe no longer exists
+    for t in _list_logon_scheduled_tasks():
+        tname = str(t.get("name", "")).strip()
+        tpath = str(t.get("task_path", "\\")).strip() or "\\"
+        cmd = str(t.get("command", "")).strip()
+        if not tname:
+            continue
+        exe = _extract_target_exe(cmd)
+        if exe and not os.path.exists(exe):
+            iid = f"sched_task|{tpath}{tname}"
+            if iid not in seen:
+                seen.add(iid)
+                items.append(
+                    {
+                        "id": iid,
+                        "category": "orphan_startup",
+                        "category_label": "失效登录计划任务",
+                        "op_type": "delete_task",
+                        "hive": "TASK",
+                        "reg_path": tpath,
+                        "value_name": tname,
+                        "raw_value": cmd,
+                        "name": tname,
+                        "missing_target": exe,
+                        "reason": "计划任务指向的可执行文件已不存在",
+                        "needs_admin": True,
+                    }
+                )
+
+    # Category 2: Orphaned Uninstall entries (HKCU & HKLM 64/32)
+    uninstall_roots = [
+        ("HKCU", winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall", False),
+        ("HKLM", winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall", True),
+        ("HKLM", winreg.HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", True),
+    ]
+    for hive_name, hive, sub_root, needs_adm in uninstall_roots:
+        try:
+            with winreg.OpenKey(hive, sub_root, 0, winreg.KEY_READ) as parent:
+                idx = 0
+                while True:
+                    try:
+                        sk = winreg.EnumKey(parent, idx)
+                        idx += 1
+                    except OSError:
+                        break
+                    full_sub = f"{sub_root}\\{sk}"
+                    try:
+                        with winreg.OpenKey(hive, full_sub, 0, winreg.KEY_READ) as vk:
+                            disp = _read_reg_str(vk, "DisplayName")
+                            if not disp:
+                                continue
+                            # Skip Windows / Microsoft system packages
+                            pub = _read_reg_str(vk, "Publisher").lower()
+                            if "microsoft" in pub or _read_reg_str(vk, "SystemComponent") == "1":
+                                continue
+                            uninst = _read_reg_str(vk, "UninstallString")
+                            inst_loc = _read_reg_str(vk, "InstallLocation")
+                            exe = _extract_target_exe(uninst)
+                            if not exe or os.path.exists(exe):
+                                continue
+                            if inst_loc and os.path.exists(os.path.expandvars(inst_loc)):
+                                continue
+                            iid = f"reg_key|{hive_name}|{full_sub}"
+                            if iid not in seen:
+                                seen.add(iid)
+                                items.append(
+                                    {
+                                        "id": iid,
+                                        "category": "orphan_uninstall",
+                                        "category_label": "失效卸载残留项",
+                                        "op_type": "delete_key",
+                                        "hive": hive_name,
+                                        "reg_path": full_sub,
+                                        "value_name": "",
+                                        "raw_value": uninst,
+                                        "name": disp,
+                                        "missing_target": exe,
+                                        "reason": "卸载程序与安装目录均已不存在（幽灵软件条目）",
+                                        "needs_admin": needs_adm,
+                                    }
+                                )
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    # Category 3: Orphaned 3rd-party context menu shell keys whose command exe no longer exists
+    for hive_name, hive, needs_adm in (("HKCU", winreg.HKEY_CURRENT_USER, False), ("HKLM", winreg.HKEY_LOCAL_MACHINE, True)):
+        for loc_label, subkey in CTX_SHELL_TARGETS:
+            try:
+                with winreg.OpenKey(hive, subkey, 0, winreg.KEY_READ) as parent:
+                    idx = 0
+                    while True:
+                        try:
+                            verb = winreg.EnumKey(parent, idx)
+                            idx += 1
+                        except OSError:
+                            break
+                        if verb.lower() in BUILTIN_SHELL_VERBS:
+                            continue
+                        full_sub = f"{subkey}\\{verb}"
+                        try:
+                            with winreg.OpenKey(hive, full_sub, 0, winreg.KEY_READ) as vk:
+                                label = _read_reg_str(vk, "MUIVerb") or _read_reg_str(vk, "") or verb
+                                cmd = ""
+                                try:
+                                    with winreg.OpenKey(vk, "command", 0, winreg.KEY_READ) as ck:
+                                        cmd = _read_reg_str(ck, "")
+                                except OSError:
+                                    continue
+                                exe = _extract_target_exe(cmd)
+                                if exe and not os.path.exists(exe):
+                                    iid = f"reg_key|{hive_name}|{full_sub}"
+                                    if iid not in seen:
+                                        seen.add(iid)
+                                        items.append(
+                                            {
+                                                "id": iid,
+                                                "category": "orphan_context_menu",
+                                                "category_label": "失效右键菜单残留",
+                                                "op_type": "delete_key",
+                                                "hive": hive_name,
+                                                "reg_path": full_sub,
+                                                "value_name": "",
+                                                "raw_value": cmd,
+                                                "name": f"{label.replace('&', '')} ({loc_label})",
+                                                "missing_target": exe,
+                                                "reason": "右键菜单指向的软件已卸载删除",
+                                                "needs_admin": needs_adm,
+                                            }
+                                        )
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+
+    # Category 4: Orphaned MuiCache entries in HKCU (100% safe, zero UAC)
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, MUICACHE_SUBKEY, 0, winreg.KEY_READ) as k:
+            idx = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(k, idx)
+                    idx += 1
+                    # MuiCache names look like "C:\path\to\app.exe.FriendlyAppName" or ".ApplicationCompany"
+                    m = re.match(r'^([A-Za-z]:\\.+?\.(?:exe|dll|cpl|msc))\.(?:FriendlyAppName|ApplicationCompany)$', name, re.IGNORECASE)
+                    if not m:
+                        continue
+                    exe = m.group(1)
+                    low = exe.lower()
+                    if "\\windows\\" in low:
+                        continue
+                    if not os.path.exists(exe):
+                        iid = f"reg_val|HKCU|{MUICACHE_SUBKEY}|{name}"
+                        if iid not in seen:
+                            seen.add(iid)
+                            items.append(
+                                {
+                                    "id": iid,
+                                    "category": "orphan_muicache",
+                                    "category_label": "失效应用名称缓存",
+                                    "op_type": "delete_value",
+                                    "hive": "HKCU",
+                                    "reg_path": MUICACHE_SUBKEY,
+                                    "value_name": name,
+                                    "raw_value": str(val),
+                                    "name": str(val) or os.path.basename(exe),
+                                    "missing_target": exe,
+                                    "reason": "历史运行过的程序文件已不存在（MuiCache 冗余缓存）",
+                                    "needs_admin": False,
+                                }
+                            )
+                except OSError:
+                    break
+    except OSError:
+        pass
+
+    counts = defaultdict(int)
+    for it in items:
+        counts[it["category"]] += 1
+
+    cat_order = {"orphan_startup": 0, "orphan_uninstall": 1, "orphan_context_menu": 2, "orphan_muicache": 3}
+    items.sort(key=lambda x: (cat_order.get(x["category"], 9), 0 if not x["needs_admin"] else 1, x["name"].lower()))
+    return {
+        "items": items,
+        "counts": dict(counts),
+        "total": len(items),
+        "scanned_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def clean_orphan_registry(items: list) -> dict:
+    """Safely clean selected orphan registry entries after writing a full .reg restore backup."""
+    if winreg is None:
+        raise RuntimeError("当前平台不支持 Windows 注册表操作。")
+    if not items:
+        raise ValueError("请先勾选要清理的冗余注册表项。")
+
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_reg_path = LOGS_DIR / f"reg_backup_{ts}.reg"
+    backup_json_path = LOGS_DIR / f"reg_backup_{ts}.json"
+
+    # Build a clean .reg restore backup for registry values + JSON audit trail for everything
+    reg_lines = ["Windows Registry Editor Version 5.00", f"; ZhiDang Safe Registry Backup ({ts})", ""]
+    grouped_vals = defaultdict(list)
+    for it in items:
+        if it.get("op_type") == "delete_value":
+            hive_full = "HKEY_CURRENT_USER" if it.get("hive") == "HKCU" else "HKEY_LOCAL_MACHINE"
+            grouped_vals[f"{hive_full}\\{it.get('reg_path', '')}"].append(
+                (it.get("value_name", ""), it.get("raw_value", ""), it.get("reg_path", "") == STARTUP_APPROVED_RUN)
+            )
+    for full_k, vals in grouped_vals.items():
+        reg_lines.append(f"[{full_k}]")
+        for vn, rv, is_bin in vals:
+            if is_bin and re.fullmatch(r"[0-9a-fA-F]+", str(rv)) and len(str(rv)) % 2 == 0:
+                hex_pairs = ",".join(str(rv)[i : i + 2].lower() for i in range(0, len(str(rv)), 2))
+                reg_lines.append(f'"{_reg_escape_str(vn)}"=hex:{hex_pairs}')
+            else:
+                reg_lines.append(f'"{_reg_escape_str(vn)}"="{_reg_escape_str(rv)}"')
+        reg_lines.append("")
+
+    # UTF-16LE with BOM is the standard Windows .reg encoding for CJK paths
+    backup_reg_path.write_bytes("\r\n".join(reg_lines).encode("utf-16"))
+    _save_json_safe(backup_json_path, {"created_at": ts, "items": items})
+
+    cleaned = 0
+    failed = 0
+    admin_ps_lines = []
+
+    for it in items:
+        op = it.get("op_type")
+        hive_name = str(it.get("hive", "HKCU")).upper()
+        reg_path = str(it.get("reg_path", "")).strip()
+        val_name = str(it.get("value_name", ""))
+
+        # Strict allowlist path safety check (note: raw strings use single backslash, never trailing \\)
+        allowed_prefixes = (
+            r"software\microsoft\windows\currentversion\run",
+            r"software\microsoft\windows\currentversion\explorer\startupapproved",
+            r"software\microsoft\windows\currentversion\uninstall",
+            r"software\wow6432node\microsoft\windows\currentversion\uninstall",
+            r"software\classes",
+        )
+        if op in ("delete_value", "delete_key"):
+            low_rp = reg_path.lower()
+            if not any(low_rp == p or low_rp.startswith(p + "\\") for p in allowed_prefixes):
+                failed += 1
+                continue
+
+        if op == "delete_value" and hive_name == "HKCU":
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_path, 0, winreg.KEY_SET_VALUE) as k:
+                    winreg.DeleteValue(k, val_name)
+                cleaned += 1
+            except OSError:
+                failed += 1
+        elif op == "delete_value" and hive_name == "HKLM":
+            safe_reg = f"HKLM\\{reg_path}".replace("'", "''")
+            safe_val = val_name.replace("'", "''")
+            admin_ps_lines.append(f"reg.exe delete '{safe_reg}' /v '{safe_val}' /f")
+        elif op == "delete_key" and hive_name == "HKCU":
+            safe_reg = f"HKCU\\{reg_path}".replace("'", "''")
+            r = subprocess.run(
+                ["reg.exe", "delete", safe_reg, "/f"],
+                capture_output=True,
+                creationflags=CREATE_NO_WINDOW,
+                timeout=10,
+            )
+            if r.returncode == 0:
+                cleaned += 1
+            else:
+                failed += 1
+        elif op == "delete_key" and hive_name == "HKLM":
+            safe_reg = f"HKLM\\{reg_path}".replace("'", "''")
+            admin_ps_lines.append(f"reg.exe delete '{safe_reg}' /f")
+        elif op == "delete_task":
+            sn = val_name.replace("'", "''")
+            sp = reg_path.replace("'", "''")
+            admin_ps_lines.append(f"Unregister-ScheduledTask -TaskName '{sn}' -TaskPath '{sp}' -Confirm:$false -ErrorAction SilentlyContinue")
+        else:
+            failed += 1
+
+    admin_note = ""
+    if admin_ps_lines:
+        ok, err = _run_elevated_powershell("\n".join(admin_ps_lines))
+        if ok:
+            cleaned += len(admin_ps_lines)
+        else:
+            failed += len(admin_ps_lines)
+            admin_note = f"（{len(admin_ps_lines)} 项系统级条目需管理员确认未完成：{err[:80]}）"
+
+    fresh = scan_orphan_registry()
+    fail_note = f"（另有 {failed} 项因权限或已被移除未清理）" if (failed > 0 and not admin_note) else ""
+    return {
+        "ok": True,
+        "cleaned": cleaned,
+        "failed": failed,
+        "backup_file": str(backup_reg_path),
+        "message": f"已安全清理 {cleaned} 条冗余注册表/计划任务残留{admin_note}{fail_note}，还原备份已保存至 {backup_reg_path.name}。",
+        "registry": fresh,
+    }

@@ -278,6 +278,7 @@
           <p class="section-desc" id="searchStatsLine">自动继承智档的 T1 核心目录与例外排除规则，100% 本地离线检索正文内容。</p>
         </div>
         <div class="action-group">
+          <button class="btn" id="btnSyncChatFromSearch" title="增量归档 Antigravity / WorkBuddy / Kimi / Codex 本地对话至 Obsidian 并纳入检索">归档 AI 对话</button>
           <button class="btn" id="btnBackfillLegacy" title="专门为历史 .doc / .xls / .ppt 补抽正文内容并更新索引" hidden>补抽旧版正文</button>
           <button class="btn" id="btnStartBm25Index" title="跳过 AI 向量计算，极速建立/更新全文关键词索引">极速全文建库</button>
           <button class="btn btn-primary" id="btnStartFullIndex">增量更新索引</button>
@@ -389,6 +390,7 @@
             <button class="seg-btn sys-sub-btn" data-sysview="startup">开机自启管理</button>
             <button class="seg-btn sys-sub-btn" data-sysview="ctx">右键菜单清理</button>
             <button class="seg-btn sys-sub-btn" data-sysview="net">网络测速与优化</button>
+            <button class="seg-btn sys-sub-btn" data-sysview="reg">失效注册表清理</button>
             <button class="seg-btn sys-sub-btn" data-sysview="empty">纯空目录清理</button>
           </div>
         </div>
@@ -590,7 +592,49 @@
           </div>
         </div>
 
-        <!-- SUBVIEW 6: SAFE EMPTY DIRS CLEANUP (existing feature) -->
+        <!-- SUBVIEW 6: ORPHAN REGISTRY CLEANER -->
+        <div id="sysview-reg" class="sysview-body" hidden>
+          <div class="t1-toolbar">
+            <div class="filter-controls" style="flex:1;">
+              <input type="search" id="filterSysRegKw" class="input search-input" placeholder="搜索冗余注册表名称或丢失的目标路径...">
+              <select id="filterSysRegCat" class="select" aria-label="按残留分类筛选">
+                <option value="all">全部安全残留分类</option>
+                <option value="orphan_startup">仅失效开机自启与计划任务</option>
+                <option value="orphan_uninstall">仅失效软件卸载残留</option>
+                <option value="orphan_context_menu">仅失效右键菜单残留</option>
+                <option value="orphan_muicache">仅失效应用名称缓存 (MuiCache)</option>
+              </select>
+            </div>
+            <div class="action-group">
+              <button class="btn" id="btnSysScanReg">扫描失效注册表</button>
+              <button class="btn btn-primary" id="btnSysCleanReg" disabled>安全清理已选 (0)</button>
+            </div>
+          </div>
+          <div class="banner banner-info" style="margin-bottom:12px;">
+            <div class="banner-body">仅扫描<strong>目标程序文件已彻底不存在</strong>的 4 类确定性孤儿残留（绝不触碰系统核心 COM/驱动键）。每次清理前自动导出标准 <code>.reg</code> 还原备份至 <code>logs/</code>，双击即可原样恢复。</div>
+          </div>
+          <div id="sysRegResultBanner" class="banner banner-ok" hidden>
+            <div class="banner-body" id="sysRegResultText"></div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="masterSysRegCb" title="全选当前筛选结果"></th>
+                  <th style="width:140px;">残留分类</th>
+                  <th style="width:200px;">条目名称</th>
+                  <th>已丢失的目标文件与原因</th>
+                  <th style="width:95px;text-align:center;">权限</th>
+                </tr>
+              </thead>
+              <tbody id="sysRegTableBody">
+                <tr><td colspan="5" class="empty-cell">点击右上角「扫描失效注册表」检测软件卸载后的孤儿残留项。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBVIEW 7: SAFE EMPTY DIRS CLEANUP (existing feature) -->
         <div id="sysview-empty" class="sysview-body" hidden>
           <div class="t1-toolbar">
             <div class="action-group">
@@ -794,6 +838,62 @@
                 <div class="switch-desc">开启后每次归档完旧版本，自动增量刷新资产清单</div>
               </div>
               <input type="checkbox" id="cfgObsidianAutoSync" class="switch-input">
+            </label>
+          </div>
+
+          <div class="panel config-panel">
+            <div class="tier-head" style="margin-bottom:6px;">
+              <div>
+                <h2>多 AI 对话定时归档中心</h2>
+                <p class="section-desc">只读增量解析 Antigravity、WorkBuddy、Kimi 桌面端、Codex 本地对话为标准 Obsidian Markdown（单会话一文件 + 按天分节 + 无损保留手写批注），自动匹配项目主控卡 <code>[[双链]]</code> 并纳入语义检索；内置 Gemini / IMA 收件箱。</p>
+              </div>
+              <div class="action-group">
+                <button class="btn btn-sm" id="btnOpenChatArchiveDir">打开目录</button>
+                <button class="btn btn-sm btn-primary" id="btnSyncChatArchive">立即归档对话</button>
+              </div>
+            </div>
+            <div id="chatArchiveStatusLine" class="bulk-info" style="margin:6px 0 10px;">正在读取对话归档状态...</div>
+            <div class="form-row">
+              <label for="cfgChatArchiveDir">集中归档根目录（留空则自动存入 Obsidian <code>04_AI_Agent_Memory\00_对话归档</code>）</label>
+              <div class="inline-add">
+                <input type="text" id="cfgChatArchiveDir" class="input" placeholder="留空自动存入当前 Obsidian 库的 04_AI_Agent_Memory\00_对话归档">
+                <button class="btn btn-sm" id="btnPickChatArchiveDir">浏览文件夹</button>
+              </div>
+            </div>
+            <div class="form-two-col">
+              <div class="form-row">
+                <label for="cfgChatArchiveSchedule">后台定时静默归档周期</label>
+                <select id="cfgChatArchiveSchedule" class="select" style="width:100%;">
+                  <option value="0">关闭（仅手动触发）</option>
+                  <option value="30">每 30 分钟增量归档</option>
+                  <option value="60">每 1 小时增量归档</option>
+                  <option value="240">每 4 小时增量归档</option>
+                  <option value="720">每 12 小时增量归档</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label>自动解析的本地 AI 工具</label>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;padding-top:7px;font-size:13px;">
+                  <label><input type="checkbox" id="cfgChatEnAntigravity"> Antigravity</label>
+                  <label><input type="checkbox" id="cfgChatEnWorkbuddy"> WorkBuddy</label>
+                  <label><input type="checkbox" id="cfgChatEnKimi"> Kimi</label>
+                  <label><input type="checkbox" id="cfgChatEnCodex"> Codex</label>
+                </div>
+              </div>
+            </div>
+            <label class="switch-row" style="margin-top:10px;">
+              <div>
+                <div class="switch-title">跳过后台定时自动化噪点会话（WorkBuddy）</div>
+                <div class="switch-desc">仅归档你主动发起的真实对话，避免高频后台巡检任务刷屏 Obsidian</div>
+              </div>
+              <input type="checkbox" id="cfgChatSkipBg" class="switch-input">
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">自动匹配 Obsidian 正式项目主控卡 [[双链]]</div>
+                <div class="switch-desc">根据对话主题与正文自动挂接 03_Assets_Index 里的关联项目，打通关系图谱</div>
+              </div>
+              <input type="checkbox" id="cfgChatAutoLink" class="switch-input">
             </label>
           </div>
 

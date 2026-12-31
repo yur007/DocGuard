@@ -28,6 +28,18 @@
     "model_url": "",
     "max_input_chars": 12000
   },
+  "chat_archive": {
+    "enabled": true,
+    "archive_dir": "",
+    "schedule_interval_min": 60,
+    "enable_antigravity": true,
+    "enable_workbuddy": true,
+    "enable_kimi": true,
+    "enable_codex": true,
+    "skip_background_automations": true,
+    "max_chars_per_turn": 12000,
+    "auto_link_projects": true
+  },
   "search_synonyms": [
     "年终, 年度总结, 年中总结",
     "纪要, 会议纪要, 决策纪要"

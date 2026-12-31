@@ -1187,6 +1187,19 @@
     $("#cfgLxModelUrl").value = lx.model_url || "";
     $("#cfgLxApiKey").value = lx.api_key || "";
 
+    const ca = cfg.chat_archive || {};
+    if ($("#cfgChatArchiveDir")) {
+      $("#cfgChatArchiveDir").value = ca.archive_dir || "";
+      $("#cfgChatArchiveSchedule").value = String(ca.schedule_interval_min ?? 60);
+      $("#cfgChatEnAntigravity").checked = ca.enable_antigravity !== false;
+      $("#cfgChatEnWorkbuddy").checked = ca.enable_workbuddy !== false;
+      $("#cfgChatEnKimi").checked = ca.enable_kimi !== false;
+      $("#cfgChatEnCodex").checked = ca.enable_codex !== false;
+      $("#cfgChatSkipBg").checked = ca.skip_background_automations !== false;
+      $("#cfgChatAutoLink").checked = ca.auto_link_projects !== false;
+      loadChatArchiveStatus();
+    }
+
     $("#cfgEnableVersion").checked = Boolean(cfg.enable_version_archive);
     $("#cfgEnableDedup").checked = Boolean(cfg.enable_authority_dedup);
     $("#cfgKeepDocxPdf").checked = Boolean(cfg.keep_latest_docx_and_pdf_together);
@@ -1335,6 +1348,18 @@
         api_key: $("#cfgLxApiKey").value.trim(),
         max_input_chars: 12000
       },
+      chat_archive: {
+        enabled: true,
+        archive_dir: ($("#cfgChatArchiveDir")?.value || "").trim(),
+        schedule_interval_min: Number($("#cfgChatArchiveSchedule")?.value ?? 60),
+        enable_antigravity: $("#cfgChatEnAntigravity") ? $("#cfgChatEnAntigravity").checked : true,
+        enable_workbuddy: $("#cfgChatEnWorkbuddy") ? $("#cfgChatEnWorkbuddy").checked : true,
+        enable_kimi: $("#cfgChatEnKimi") ? $("#cfgChatEnKimi").checked : true,
+        enable_codex: $("#cfgChatEnCodex") ? $("#cfgChatEnCodex").checked : true,
+        skip_background_automations: $("#cfgChatSkipBg") ? $("#cfgChatSkipBg").checked : true,
+        auto_link_projects: $("#cfgChatAutoLink") ? $("#cfgChatAutoLink").checked : true,
+        max_chars_per_turn: 12000
+      },
       search_synonyms: String($("#cfgSearchSynonyms")?.value || "")
         .split(/\r?\n/)
         .map((s) => s.trim())
@@ -1426,6 +1451,54 @@
         </div>
       `;
     }).join("");
+  }
+
+  async function loadChatArchiveStatus() {
+    const el = $("#chatArchiveStatusLine");
+    if (!el) return;
+    try {
+      const res = await api("/api/chat-archive/status");
+      const st = res.status || {};
+      state.chatArchiveRoot = st.archive_root || "";
+      const parts = Object.entries(st.by_folder || {})
+        .filter(([, c]) => c > 0)
+        .map(([k, c]) => `${k} ${c} 篇`);
+      el.textContent = `当前存档目录：${st.archive_root || "未设置"} · 已归档 ${st.total_archived || 0} 篇${parts.length ? `（${parts.join(" · ")}）` : ""}${st.last_run ? ` · 最近归档 ${st.last_run}` : ""}`;
+    } catch (_) {
+      el.textContent = "对话归档状态暂未就绪";
+    }
+  }
+
+  async function syncChatArchives(triggerBtn = null) {
+    const btnCfg = $("#btnSyncChatArchive");
+    const btnSearch = $("#btnSyncChatFromSearch");
+    const btns = [btnCfg, btnSearch].filter(Boolean);
+    const oldTexts = btns.map((b) => b.textContent);
+    btns.forEach((b) => {
+      b.disabled = true;
+      b.textContent = "正在归档 AI 对话...";
+    });
+    try {
+      const payload = state.configDirty ? { config: collectConfigFromUI(), force: false } : { force: false };
+      const res = await api("/api/chat-archive/sync", "POST", payload);
+      if (state.configDirty) setDirty(false);
+      const a = res.archive || {};
+      const byTool = Object.entries(a.by_tool || {})
+        .map(([k, v]) => `${k} ${v.total_valid} 篇`)
+        .join(" / ");
+      showToast(
+        `AI 对话归档完成：新增或更新 ${a.written || 0} 篇，未变化跳过 ${a.skipped_unchanged || 0} 篇${byTool ? `（${byTool}）` : ""}`,
+        "success"
+      );
+      await loadChatArchiveStatus();
+    } catch (err) {
+      showToast(`AI 对话归档失败：${err.message}`, "error");
+    } finally {
+      btns.forEach((b, i) => {
+        b.disabled = false;
+        b.textContent = oldTexts[i];
+      });
+    }
   }
 
   async function syncObsidianAssets() {
@@ -1734,6 +1807,27 @@
     $("#btnRunScan").addEventListener("click", () => runScan(false));
     $("#btnSyncObsidian").addEventListener("click", syncObsidianAssets);
     $("#btnSyncObsidianFromConfig").addEventListener("click", syncObsidianAssets);
+    $("#btnSyncChatArchive")?.addEventListener("click", (e) => syncChatArchives(e.currentTarget));
+    $("#btnSyncChatFromSearch")?.addEventListener("click", (e) => syncChatArchives(e.currentTarget));
+    $("#btnOpenChatArchiveDir")?.addEventListener("click", async () => {
+      if (!state.chatArchiveRoot) return;
+      try {
+        await api("/api/open-path", "POST", { path: state.chatArchiveRoot });
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+    $("#btnPickChatArchiveDir")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/pick-folder", "POST", { initial_dir: $("#cfgChatArchiveDir").value.trim() });
+        if (res.path) {
+          $("#cfgChatArchiveDir").value = res.path;
+          setDirty(true);
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
     $("#btnPickObsidianVault").addEventListener("click", async () => {
       try {
         const res = await api("/api/pick-folder", "POST", { initial_dir: $("#cfgObsidianVault").value.trim() });

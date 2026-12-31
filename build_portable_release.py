@@ -34,6 +34,7 @@ CORE_FILES = [
     "docguard_obsidian.py",
     "docguard_extract.py",
     "docguard_sysclean.py",
+    "docguard_chat_archive.py",
     "compact_fts.py",
     "docguard_tray.pyw",
 ]
@@ -67,6 +68,18 @@ CLEAN_TEAM_CONFIG = {
         "api_key": "",
         "model_url": "",
         "max_input_chars": 12000,
+    },
+    "chat_archive": {
+        "enabled": True,
+        "archive_dir": "",
+        "schedule_interval_min": 60,
+        "enable_antigravity": True,
+        "enable_workbuddy": True,
+        "enable_kimi": True,
+        "enable_codex": True,
+        "skip_background_automations": True,
+        "max_chars_per_turn": 12000,
+        "auto_link_projects": True,
     },
     "search_synonyms": [
         "年终, 年度总结, 年中总结",

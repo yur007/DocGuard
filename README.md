@@ -14,7 +14,7 @@
   <a href="https://github.com/yur007/ZhiDang/releases/latest"><strong>下载便携版（免装 Python）</strong></a> ·
   <a href="#1-零物理删除文档治理版本冷归档与跨区去重">文档治理</a> ·
   <a href="#2-本地离线语义检索与-obsidian-知识资产同步">离线检索与 Obsidian</a> ·
-  <a href="#3-无广告系统瘦身-6-合-1替代臃肿电脑管家">系统瘦身</a> ·
+  <a href="#3-无广告系统瘦身-7-合-1替代臃肿电脑管家">系统瘦身</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="#常见问题">常见问题</a>
 </p>
@@ -52,6 +52,7 @@
 - **SQLite FTS5 + BGE 混合召回**：内置本地 ONNX 中文向量模型 `BAAI/bge-small-zh-v1.5`（紧凑 `float16` 矩阵，26 万+文本块检索 `< 500 ms`），支持 `.docx`/`.doc`/`.pdf`/`.pptx`/`.ppt`/`.xlsx`/`.xls`/`.txt`/`.md`；自动识别缺失字库乱码 PDF、支持自定义简称同义词、相同副本折叠与命中片段居中高亮。
 - **按需 AI 深度精排（Rerank）**：勾选「AI 深度精排」后按需加载本地交叉编码器 `BAAI/bge-reranker-v2-m3-int8`，支持 25% / 40% / 60% 三档严格度过滤低相关噪点；**空闲 10 分钟自动卸载模型释放 ~800 MB 内存**。
 - **Obsidian 知识资产自动闭环**：直接复用本地索引摘要，增量同步生成 `03_Assets_Index` 项目主控卡、`04_AI_Agent_Memory` AI 助手过程卡（支持语义自动挂载 `[[双链]]`），自动输出 3 份 **Obsidian Bases (`.base`)** 数据看板与 1 份 **JSON Canvas (`.canvas`)** 关联图谱，无损保留你在标记区外的手写笔记。
+- **多 AI 工具对话定时归档**：后台定时只读增量解析 **Antigravity / WorkBuddy / Kimi 桌面端 / Codex** 本地对话为标准 Obsidian Markdown（单会话一文件 + 按天分节 + 无损保留手写批注），自动生成 `_AI对话全景看板.base`、自动挂接 `03_Assets_Index` 项目 `[[双链]]` 并纳入离线语义检索；内置 **Gemini / IMA 收件箱**与导出提示词模板。
 - **结构化要点抽取（可选）**：集成 Google `langextract`（支持 Gemini API / 本地 Ollama / 离线规则兜底），一键提取牵头人、截止日期、行动项与风险并写入 Obsidian 会议纪要。
 
 <table>
@@ -67,12 +68,14 @@
   </tr>
 </table>
 
-### 3. 无广告系统瘦身 6 合 1（替代臃肿电脑管家）
+### 3. 无广告系统瘦身 7 合 1（替代臃肿电脑管家）
 
 - **安全白名单缓存清理**：只扫描写死的纯临时/渲染缓存目录（`%TEMP%`、Chrome/Edge 缓存、桌面/AI 客户端缓存、pip/npm 缓存、崩溃转储、回收站、按需 UAC 系统更新缓存），**绝不碰浏览器密码/Cookie、聊天记录与办公文档**。
 - **应用级聚合进程与内存整理**：纯 Win32 毫秒级扫描，把同一软件的几十个子进程聚合成 1 行直观排行；系统核心进程与自身服务铁锁防误杀，支持一键安全退出高内存空闲软件与工作集内存整理。
+- **4 源开机自启管理（防复活锁 + 手动添加）**：覆盖当前用户/全局注册表、启动文件夹与登录计划任务；禁用时自动写入 Windows 原生 `StartupApproved` 禁用锁防止重启复活，并支持手工添加自启程序。
 - **鼠标右键菜单无损清理**：自动过滤隐藏 Windows 核心右键项，只展示第三方软件叠加的文件/文件夹/桌面右键菜单；采用微软官方 **`LegacyDisable`** 与 **`Shell Extensions\Blocked`** 无损隐藏屏蔽，**绝不暴力删除注册表**，随时一键恢复。
-- **开机自启管理 + 网络测速与优化 + 纯空目录清理**：可视化开关当前用户开机自启（自动备份）；一键 5 秒无落地真实下载测速、多节点延迟体检、刷新 DNS、清理残留系统代理、切换高速 DNS（阿里/腾讯/DHCP）；纯空目录严格调用 `rmdir` 清理。
+- **失效注册表安全清理（自动 `.reg` 备份）**：严格仅扫目标可执行文件已彻底不存在的 4 类确定性孤儿残留（失效自启与 `StartupApproved` 锁、失效卸载项、失效右键命令、MuiCache 缓存），绝不触碰核心 COM/驱动键；清理前自动导出 UTF-16LE `.reg` 还原备份至 `logs/`，双击即可原样恢复。
+- **网络测速优化 + 纯空目录清理**：一键 5 秒无落地真实下载测速、多节点延迟体检、刷新 DNS、清理残留系统代理、切换高速 DNS（阿里/腾讯/DHCP）；纯空目录严格调用 `rmdir` 清理。
 
 <table>
   <tr>
@@ -106,7 +109,7 @@
 2. **启动常驻托盘**：双击 `1_启动_DocGuard桌面版.bat`（或双击 `2_创建桌面快捷方式.bat` 生成桌面图标），程序无黑框驻留右下角托盘并弹出独立桌面窗口。
 3. **开始整理与检索**：在「目录与规则配置」页添加你的 T1 / T2 / T3 目录与 Obsidian 仓库路径 → 点击右上角「**立即只读体检**」或切到「**语义检索**」点击「**增量更新索引**」。
 
-### 方式二：源码运行（推荐开发者 / 体验最新「系统瘦身 6 合 1」）
+### 方式二：源码运行（推荐开发者 / 体验最新「系统瘦身 7 合 1 + 多 AI 对话归档」）
 
 ```bash
 git clone https://github.com/yur007/ZhiDang.git
@@ -127,7 +130,8 @@ python docguard_web.py             # 或双击「1_启动_桌面托盘版.bat」
 | `docguard.py` | 核心文档只读体检、版本冷归档、SHA-256 去重、空目录清理与安全移动引擎 |
 | `docsearch_engine.py` | SQLite FTS5 + BGE 紧凑 `float16` 语义向量 + 按需精排与空闲卸载引擎 |
 | `docguard_obsidian.py` | Obsidian 资产卡、AI 记忆语义双链、Bases (`.base`) 与 Canvas (`.canvas`) 同步 |
-| `docguard_sysclean.py` | 零依赖系统瘦身引擎（白名单缓存 / 聚合进程 / 自启 / 右键菜单 / 网络测速优化） |
+| `docguard_chat_archive.py` | 多 AI 工具本地对话定时增量归档引擎（Antigravity / WorkBuddy / Kimi / Codex + Gemini/IMA 收件箱） |
+| `docguard_sysclean.py` | 零依赖系统瘦身 7 合 1 引擎（白名单缓存 / 聚合进程 / 4 源自启 / 右键菜单 / 失效注册表 / 网络测速优化） |
 | `docguard_extract.py` | Google LangExtract / Ollama / 本地离线规则结构化要点抽取 |
 | `docguard_web.py` / `docguard_tray.pyw` | 本地 HTTP API 控制台与零依赖 Win32 系统托盘启动器 |
 | `compact_fts.py` / `build_portable_release.py` | FTS5 索引瘦身压缩工具与团队免安装便携版一键打包脚本 |

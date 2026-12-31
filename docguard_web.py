@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import docguard
+import docguard_chat_archive
 import docguard_extract
 import docguard_obsidian
 import docguard_sysclean
@@ -146,6 +147,21 @@ def sanitize_config(raw: dict) -> dict:
         "max_input_chars": max(2000, min(50000, int(raw_lx.get("max_input_chars", base_lx["max_input_chars"]) or 12000))),
     }
 
+    base_ca = docguard_chat_archive.get_chat_archive_config(base)
+    raw_ca = raw.get("chat_archive") if isinstance(raw.get("chat_archive"), dict) else {}
+    ca_out = {
+        "enabled": bool(raw_ca.get("enabled", base_ca["enabled"])),
+        "archive_dir": str(raw_ca.get("archive_dir", base_ca["archive_dir"])).strip(),
+        "schedule_interval_min": max(0, min(1440, int(raw_ca.get("schedule_interval_min", base_ca["schedule_interval_min"]) or 0))),
+        "enable_antigravity": bool(raw_ca.get("enable_antigravity", base_ca["enable_antigravity"])),
+        "enable_workbuddy": bool(raw_ca.get("enable_workbuddy", base_ca["enable_workbuddy"])),
+        "enable_kimi": bool(raw_ca.get("enable_kimi", base_ca["enable_kimi"])),
+        "enable_codex": bool(raw_ca.get("enable_codex", base_ca["enable_codex"])),
+        "skip_background_automations": bool(raw_ca.get("skip_background_automations", base_ca["skip_background_automations"])),
+        "max_chars_per_turn": max(2000, min(50000, int(raw_ca.get("max_chars_per_turn", base_ca["max_chars_per_turn"]) or 12000))),
+        "auto_link_projects": bool(raw_ca.get("auto_link_projects", base_ca["auto_link_projects"])),
+    }
+
     return {
         "enable_version_archive": bool(raw.get("enable_version_archive", True)),
         "enable_authority_dedup": bool(raw.get("enable_authority_dedup", True)),
@@ -156,6 +172,7 @@ def sanitize_config(raw: dict) -> dict:
         "annotated_subfolder_name": annotated_sub,
         "obsidian": obs_out,
         "langextract": lx_out,
+        "chat_archive": ca_out,
         "search_synonyms": clean_str_list(raw.get("search_synonyms", base.get("search_synonyms", []))),
         "reranker_model": str(raw.get("reranker_model", base.get("reranker_model", "BAAI/bge-reranker-v2-m3-int8"))).strip() or "BAAI/bge-reranker-v2-m3-int8",
         "ai_agent_dirs": agents_out,
@@ -454,6 +471,10 @@ class DocGuardHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, **docguard_sysclean.list_context_menu_items()})
             elif path == "/api/sys/network/status":
                 self._send_json({"ok": True, "network": docguard_sysclean.get_network_status()})
+            elif path == "/api/sys/registry/scan":
+                self._send_json({"ok": True, "registry": docguard_sysclean.scan_orphan_registry()})
+            elif path == "/api/chat-archive/status":
+                self._send_json({"ok": True, "status": docguard_chat_archive.get_chat_archive_status()})
             else:
                 self._serve_static(path)
         except Exception as e:
@@ -880,6 +901,20 @@ class DocGuardHandler(BaseHTTPRequestHandler):
                 res = docguard_sysclean.optimize_network(action, dns_preset=dns_preset)
                 self._send_json(res)
 
+            elif path == "/api/sys/registry/clean":
+                items = body.get("items", [])
+                res = docguard_sysclean.clean_orphan_registry(items)
+                self._send_json(res)
+
+            elif path == "/api/chat-archive/sync":
+                if body.get("config"):
+                    cleaned = sanitize_config(body["config"])
+                    docguard.save_config(cleaned)
+                force = bool(body.get("force", False))
+                cfg = docguard.load_config()
+                res = docguard_chat_archive.sync_chat_archives(cfg, force=force)
+                self._send_json({"ok": True, "archive": res, "status": docguard_chat_archive.get_chat_archive_status(cfg)})
+
             else:
                 self._send_json({"ok": False, "error": "接口不存在"}, status=404)
         except ValueError as e:
@@ -889,30 +924,46 @@ class DocGuardHandler(BaseHTTPRequestHandler):
 
 
 def _obsidian_schedule_loop(stop_event: threading.Event):
-    """Lightweight daemon thread for periodic incremental Obsidian sync."""
+    """Lightweight daemon thread for periodic incremental Obsidian sync & AI chat archiving."""
     import time
 
-    last_run_ts = 0.0
+    last_obs_ts = 0.0
+    last_chat_ts = 0.0
     while not stop_event.wait(60.0):
+        now = time.time()
         try:
             cfg = docguard.load_config()
             obs = docguard_obsidian.get_obsidian_config(cfg)
             interval_min = int(obs.get("schedule_interval_min", 0) or 0)
-            if interval_min <= 0 or not obs.get("vault_path"):
-                continue
-            now = time.time()
-            if last_run_ts == 0.0:
-                last_run_ts = now
-                continue
-            if now - last_run_ts >= interval_min * 60:
-                last_run_ts = now
-                res = docguard_obsidian.sync_obsidian_assets(cfg, force=False)
-                print(
-                    f"[Obsidian 定时同步] T1卡(新{res['created_cards']}/更{res['updated_cards']}/跳{res['skipped_cards']}) "
-                    f"| AI卡(新{res['agent_created_cards']}/更{res['agent_updated_cards']}/跳{res['agent_skipped_cards']})"
-                )
+            if interval_min > 0 and obs.get("vault_path"):
+                if last_obs_ts == 0.0:
+                    last_obs_ts = now
+                elif now - last_obs_ts >= interval_min * 60:
+                    last_obs_ts = now
+                    res = docguard_obsidian.sync_obsidian_assets(cfg, force=False)
+                    print(
+                        f"[Obsidian 定时同步] T1卡(新{res['created_cards']}/更{res['updated_cards']}/跳{res['skipped_cards']}) "
+                        f"| AI卡(新{res['agent_created_cards']}/更{res['agent_updated_cards']}/跳{res['agent_skipped_cards']})"
+                    )
         except Exception as e:
             print(f"[Obsidian 定时同步跳过] {e}")
+
+        try:
+            cfg = docguard.load_config()
+            ca = docguard_chat_archive.get_chat_archive_config(cfg)
+            ca_min = int(ca.get("schedule_interval_min", 0) or 0)
+            if ca.get("enabled", True) and ca_min > 0:
+                if last_chat_ts == 0.0:
+                    last_chat_ts = now
+                elif now - last_chat_ts >= ca_min * 60:
+                    last_chat_ts = now
+                    ares = docguard_chat_archive.sync_chat_archives(cfg, force=False)
+                    if ares.get("written", 0) > 0 or ares.get("inbox_enriched", 0) > 0:
+                        print(
+                            f"[AI对话定时归档] 新增/更新 {ares['written']} 篇 | 收件箱补标 {ares['inbox_enriched']} 篇 | 目录: {ares['archive_root']}"
+                        )
+        except Exception as e:
+            print(f"[AI对话定时归档跳过] {e}")
 
 
 def main():

@@ -96,9 +96,18 @@ def load_search_config() -> dict:
             t1 = dg.get("tiers", {}).get("T1_core", [])
             if t1:
                 cfg["index_roots"] = t1
-            dg_agents = dg.get("ai_agent_dirs", [])
-            if isinstance(dg_agents, list):
-                cfg["ai_agent_dirs"] = dg_agents
+            dg_agents = list(dg.get("ai_agent_dirs", [])) if isinstance(dg.get("ai_agent_dirs"), list) else []
+            # Automatically include the unified AI Chat Archive folder in semantic search!
+            try:
+                import docguard_chat_archive
+                ca_root = docguard_chat_archive.resolve_archive_root(dg)
+                if ca_root.exists():
+                    ca_norm = str(ca_root).lower()
+                    if not any(str(a.get("path", "")).strip().lower() == ca_norm for a in dg_agents if isinstance(a, dict)):
+                        dg_agents.append({"name": "AI对话归档", "path": str(ca_root)})
+            except Exception:
+                pass
+            cfg["ai_agent_dirs"] = dg_agents
             dg_ex_dirs = dg.get("excluded_dir_names", [])
             if dg_ex_dirs:
                 cfg["excluded_dir_names"] = sorted(

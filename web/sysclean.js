@@ -14,6 +14,9 @@
     ctxItems: [],
     ctxLoadedOnce: false,
     netStatus: null,
+    regItems: [],
+    selectedRegIds: new Set(),
+    regLoadedOnce: false,
   };
 
   function esc(str) {
@@ -91,7 +94,7 @@
     $$(".sys-sub-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.sysview === view);
     });
-    ["cache", "proc", "startup", "ctx", "net", "empty"].forEach((v) => {
+    ["cache", "proc", "startup", "ctx", "net", "reg", "empty"].forEach((v) => {
       const el = $(`#sysview-${v}`);
       if (el) el.hidden = v !== view;
     });
@@ -104,6 +107,8 @@
       loadContextMenuItems();
     } else if (view === "net" && !sysState.netStatus) {
       loadNetworkStatus();
+    } else if (view === "reg" && !sysState.regLoadedOnce) {
+      scanOrphanRegistry();
     }
   }
 
@@ -596,6 +601,108 @@
     }
   }
 
+  // ---------------- 6. Safe Orphan Registry Cleaner ----------------
+  function getFilteredRegItems() {
+    const kw = ($("#filterSysRegKw")?.value || "").trim().toLowerCase();
+    const cat = $("#filterSysRegCat")?.value || "all";
+    return sysState.regItems.filter((it) => {
+      if (cat !== "all" && it.category !== cat) return false;
+      if (kw && !`${it.name} ${it.missing_target} ${it.reason} ${it.category_label}`.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+  }
+
+  function updateCleanRegButton() {
+    const btn = $("#btnSysCleanReg");
+    if (!btn) return;
+    const cnt = sysState.selectedRegIds.size;
+    btn.disabled = cnt === 0;
+    btn.textContent = `安全清理已选 (${cnt})`;
+  }
+
+  function renderOrphanRegistry() {
+    const tbody = $("#sysRegTableBody");
+    if (!tbody) return;
+    const list = getFilteredRegItems();
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">${sysState.regLoadedOnce ? "非常干净，未检测到匹配的失效注册表残留！" : "点击右上角「扫描失效注册表」检测软件卸载后的孤儿残留项。"}</td></tr>`;
+      updateCleanRegButton();
+      return;
+    }
+    tbody.innerHTML = list
+      .map((it) => {
+        const checked = sysState.selectedRegIds.has(it.id) ? "checked" : "";
+        const permBadge = it.needs_admin
+          ? `<span class="sys-badge sys-badge-warn">需 UAC</span>`
+          : `<span class="sys-badge sys-badge-ok">免弹窗</span>`;
+        return `
+          <tr>
+            <td class="col-check"><input type="checkbox" class="sys-reg-cb" data-reg-id="${esc(it.id)}" ${checked}></td>
+            <td><span class="sys-badge sys-badge-muted">${esc(it.category_label)}</span></td>
+            <td><strong>${esc(it.name)}</strong></td>
+            <td>
+              <div style="font-size:12.5px;">${esc(it.reason)}</div>
+              <div class="sys-path-sample">${esc(it.missing_target)}</div>
+            </td>
+            <td style="text-align:center;">${permBadge}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    updateCleanRegButton();
+  }
+
+  async function scanOrphanRegistry() {
+    const btn = $("#btnSysScanReg");
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = "扫描中...";
+    $("#sysRegResultBanner").hidden = true;
+    try {
+      const res = await api("/api/sys/registry/scan");
+      const data = res.registry || {};
+      sysState.regItems = data.items || [];
+      sysState.regLoadedOnce = true;
+      sysState.selectedRegIds = new Set(sysState.regItems.filter((it) => !it.needs_admin).map((it) => it.id));
+      renderOrphanRegistry();
+      showToast(`注册表扫描完成：发现 ${sysState.regItems.length} 条确定性失效残留`, "success");
+    } catch (err) {
+      showToast(`扫描失效注册表失败：${err.message}`, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "扫描失效注册表";
+    }
+  }
+
+  async function cleanSelectedRegistry() {
+    const selected = sysState.regItems.filter((it) => sysState.selectedRegIds.has(it.id));
+    if (!selected.length) return;
+    const admCnt = selected.filter((it) => it.needs_admin).length;
+    if (
+      !window.confirm(
+        `确认清理已选的 ${selected.length} 条失效注册表/任务残留吗？${admCnt ? `\n（其中 ${admCnt} 项为系统级，将弹出 UAC 管理员确认）` : ""}\n清理前将自动保存标准 .reg 备份文件至 logs/ 目录，随时可双击还原。`
+      )
+    ) {
+      return;
+    }
+    const btn = $("#btnSysCleanReg");
+    btn.disabled = true;
+    btn.textContent = "正在备份并清理...";
+    try {
+      const res = await api("/api/sys/registry/clean", "POST", { items: selected });
+      const data = res.registry || {};
+      sysState.regItems = data.items || [];
+      sysState.selectedRegIds = new Set();
+      renderOrphanRegistry();
+      $("#sysRegResultText").textContent = res.message || "清理完成";
+      $("#sysRegResultBanner").hidden = false;
+      showToast(res.message || "失效注册表清理完成", "success");
+    } catch (err) {
+      showToast(`清理失败：${err.message}`, "error");
+      updateCleanRegButton();
+    }
+  }
+
   // ---------------- Bind Events ----------------
   function bindSysEvents() {
     $$(".sys-sub-btn").forEach((btn) => {
@@ -653,6 +760,19 @@
       runNetOptimize("reset_winsock", "mixed", e.currentTarget);
     });
 
+    $("#btnSysScanReg")?.addEventListener("click", scanOrphanRegistry);
+    $("#btnSysCleanReg")?.addEventListener("click", cleanSelectedRegistry);
+    $("#filterSysRegKw")?.addEventListener("input", renderOrphanRegistry);
+    $("#filterSysRegCat")?.addEventListener("change", renderOrphanRegistry);
+    $("#masterSysRegCb")?.addEventListener("change", (e) => {
+      const checked = e.target.checked;
+      getFilteredRegItems().forEach((it) => {
+        if (checked) sysState.selectedRegIds.add(it.id);
+        else sysState.selectedRegIds.delete(it.id);
+      });
+      renderOrphanRegistry();
+    });
+
     // Delegated table clicks inside #tab-empty
     const panel = $("#tab-empty");
     if (!panel) return;
@@ -664,6 +784,14 @@
         if (cb.checked) sysState.selectedCacheIds.add(cid);
         else sysState.selectedCacheIds.delete(cid);
         updateCleanCacheButton();
+        return;
+      }
+      const rcb = e.target.closest(".sys-reg-cb");
+      if (rcb) {
+        const rid = rcb.dataset.regId;
+        if (rcb.checked) sysState.selectedRegIds.add(rid);
+        else sysState.selectedRegIds.delete(rid);
+        updateCleanRegButton();
       }
     });
 
